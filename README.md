@@ -81,6 +81,7 @@ bolt-plugin hook domain.creating --payload='{"domain":"example.test"}'
 - [plugin.json](docs/manifest.md) — every manifest field
 - [What the panel implements](docs/panel-integration.md) — the panel-side half of the contract
 - [Compatibility promise](docs/compatibility.md): how long what you build on keeps working
+- [Plugins that track website visitors](docs/visitor-privacy.md): cookies, consent and the customer's privacy policy
 
 ## Hooks in one paragraph
 
