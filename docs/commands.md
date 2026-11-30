@@ -139,6 +139,84 @@ Page::make('Deploy')->poll(5)->add(
 );
 ```
 
+## Data a parameter cannot carry
+
+Some commands need text no parameter type will take: a site title, an e-mail
+address, a list of plugins to update. Putting any of that on a command line is
+exactly what the parameter types exist to prevent, so it goes on stdin
+instead, as one JSON document the command declared it reads:
+
+```json
+{
+    "name": "install",
+    "program": "php",
+    "args": ["bin/install.php"],
+    "stdin": { "type": "json", "max_bytes": 16384 },
+    "cwd": "required"
+}
+```
+
+```php
+$cli->run('install', cwd: 'public_html', input: [
+    'title' => 'Acme "Widgets"; and friends',
+    'admin_email' => 'owner@example.com',
+]);
+```
+
+The panel encodes it, checks it against `max_bytes` (65536 when left out, at
+most 1 MiB), and hands it to the process on stdin. It is never written to the
+audit log, which records only its size and a hash, and never kept: an async
+job holds it encrypted until it starts and drops it as it does. A command that
+did not declare `stdin` refuses `input` outright.
+
+In a command with several steps, every step reads the same document: each is
+its own process, and nothing a step prints reaches the next one.
+
+What the program does with the document is the program's business. That is
+the trade: stdin moves the checking from the panel into the program, so it is
+for programs you wrote and ship, not for `php artisan` or `composer`, which
+would only ever read it as text.
+
+## Programs a plugin ships
+
+The panel runs `php`, `composer`, `git`, `npm`, `node`, `tail` and `find`. A
+plugin whose work is more than a sequence of those ships its own program:
+
+```json
+"programs": {
+    "wpp": { "kind": "php-script", "path": "runtime/wpp.phar", "label": "WP Pilot site runtime" }
+},
+"commands": [
+    {
+        "name": "wpp",
+        "program": "wpp",
+        "args": ["{op}"],
+        "params": { "op": { "type": "enum", "values": ["probe", "inventory", "update"] } },
+        "stdin": { "type": "json" },
+        "cwd": "required",
+        "timeout": 600,
+        "async": true
+    }
+]
+```
+
+A `php-script` runs under the account's own PHP, with the same CLI overrides
+the panel's `php` gets. The account user can read it and run it, and cannot
+change it:
+
+- The administrator approves each program by name, label and SHA-256.
+- On approval the panel copies those exact bytes to a directory root owns,
+  and every command runs that copy, never the file in the plugin directory.
+- A release that changes the file changes its hash, and the plugin waits for
+  approval again, the same as a changed command.
+
+A program may not take the name of one the panel runs: `php` in a command
+always means the panel's `php`.
+
+The program is code you are asking an operator to run in every account on
+the server, as that account. Keep it small enough to read, validate every
+input, and never let a value from stdin reach a shell.
+
 ## What the panel checks
 
 In this order, before anything is spawned:
@@ -149,10 +227,14 @@ In this order, before anything is spawned:
    panel's record rather than from the manifest on disk.
 3. Every parameter matches its declared type, is under its cap, and does not
    begin with a hyphen.
-4. The program resolves through the panel's own list.
+4. The program resolves through the panel's own list, or is one of the
+   plugin's own programs, installed from the approved bytes.
 5. `cwd` resolves inside the account's home directory, checked again by the
    agent at the moment it spawns.
-6. The invocation is written to the audit log, with the argv the panel built.
+6. `input` is only accepted by a command that declared `stdin`, and only up
+   to its `max_bytes`.
+7. The invocation is written to the audit log, with the argv the panel built
+   and the size and hash of any input.
 
 Then it runs as the account's own user, with a timeout that kills the whole
 process group, and the output is capped.

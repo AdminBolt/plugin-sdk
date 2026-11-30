@@ -37,6 +37,18 @@ final class Manifest
      * What a screenshot may be. No SVG: it can carry script, the same reason
      * it is absent from what a theme may ship beside its stylesheet.
      */
+    /**
+     * The programs the panel itself is configured to run. A plugin's own
+     * program may not take one of these names: "php" in a command must mean
+     * the panel's php, whatever plugin declared it.
+     */
+    public const SERVER_PROGRAMS = ['php', 'composer', 'git', 'npm', 'node', 'tail', 'find'];
+
+    /** The most a declared stdin document may be, whatever a manifest asks for. */
+    public const STDIN_MAX_BYTES = 1048576;
+
+    public const STDIN_DEFAULT_BYTES = 65536;
+
     private const SCREENSHOT_TYPES = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'];
 
     /** Up to six pictures on a card; more than that is a page that scrolls. */
@@ -172,6 +184,7 @@ final class Manifest
         $errors = [...$errors, ...self::validateScreenshots(Arr::get($data, 'screenshots', []))];
         $errors = [...$errors, ...self::validateIcon(Arr::get($data, 'icon'))];
         $errors = [...$errors, ...self::validateProvision($data)];
+        $errors = [...$errors, ...self::validatePrograms($data)];
         $errors = [...$errors, ...self::validateCommands($data)];
 
         return $errors;
@@ -787,10 +800,16 @@ final class Manifest
         $seen = [];
         $scopes = (array) Arr::get($data, 'api.scopes', []);
 
-        if (!in_array('client:cli:execute', $scopes, true) && !in_array('admin:cli:execute', $scopes, true)) {
+        if (!in_array('client:cli:execute', $scopes, true)) {
             $errors[] = '"commands" are declared but no "client:cli:execute" scope is asked for, so none of them can run. '
-                . 'Add it to "api.scopes": it is what the administrator approves.';
+                . 'Add it to "api.scopes": it is what the administrator approves.'
+                . (in_array('admin:cli:execute', $scopes, true)
+                    ? ' "admin:cli:execute" reaches no endpoint: commands always run through the client API, in one account. '
+                        . 'To run them in accounts nobody is looking at, ask for "admin:account-grants:write" as well.'
+                    : '');
         }
+
+        $ownPrograms = is_array($data['programs'] ?? null) ? array_keys($data['programs']) : [];
 
         foreach ($commands as $index => $command) {
             $label = sprintf('commands[%s]', (string) $index);
@@ -912,6 +931,124 @@ final class Manifest
             if (!in_array($cwd, ['required', 'optional', 'none'], true)) {
                 $errors[] = $label . '.cwd must be "required", "optional" or "none".';
             }
+
+            if (array_key_exists('stdin', $command)) {
+                $errors = [...$errors, ...self::validateStdin($label, $command['stdin'])];
+            }
+
+            foreach ($steps as $stepIndex => $step) {
+                $program = is_array($step) ? ($step['program'] ?? null) : null;
+
+                if (is_string($program) && !in_array($program, self::SERVER_PROGRAMS, true) && !in_array($program, $ownPrograms, true)) {
+                    $errors[] = sprintf(
+                        '%s.steps[%s].program is "%s", which is neither a program the panel runs (%s) nor one this manifest declares in "programs".',
+                        $label,
+                        (string) $stepIndex,
+                        $program,
+                        implode(', ', self::SERVER_PROGRAMS)
+                    );
+                }
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * A command's stdin: one JSON document, and a ceiling on its size.
+     *
+     * @return list<string>
+     */
+    private static function validateStdin(string $label, mixed $stdin): array
+    {
+        if (!is_array($stdin) || ($stdin['type'] ?? null) !== 'json') {
+            return [$label . '.stdin must be an object with "type": "json". A JSON document is the only thing a command reads on stdin.'];
+        }
+
+        $unknown = array_diff(array_keys($stdin), ['type', 'max_bytes']);
+
+        if ($unknown !== []) {
+            return [sprintf('%s.stdin has keys the panel does not read: %s.', $label, implode(', ', $unknown))];
+        }
+
+        $max = $stdin['max_bytes'] ?? null;
+
+        if ($max !== null && (!is_int($max) || $max < 1 || $max > self::STDIN_MAX_BYTES)) {
+            return [sprintf('%s.stdin.max_bytes must be an integer between 1 and %d.', $label, self::STDIN_MAX_BYTES)];
+        }
+
+        return [];
+    }
+
+    /**
+     * Programs the plugin ships for its own commands.
+     *
+     * The panel never runs them from the plugin directory: it copies the
+     * approved bytes somewhere root owns and runs that copy, so a plugin
+     * that could change its own files still could not change what runs in an
+     * account. Only PHP scripts for now, run under the account's PHP.
+     *
+     * @param  array<mixed> $data
+     * @return list<string>
+     */
+    private static function validatePrograms(array $data): array
+    {
+        if (!array_key_exists('programs', $data)) {
+            return [];
+        }
+
+        $programs = $data['programs'];
+
+        if (!is_array($programs) || ($programs !== [] && array_is_list($programs))) {
+            return ['"programs" must be an object keyed by program name.'];
+        }
+
+        if (count($programs) > 8) {
+            return ['"programs" may declare at most 8 programs.'];
+        }
+
+        $errors = [];
+
+        foreach ($programs as $name => $program) {
+            $label = sprintf('programs.%s', (string) $name);
+
+            if (!is_string($name) || strlen($name) > 32 || preg_match(self::ID_PATTERN, $name) !== 1) {
+                $errors[] = $label . ' must be named in lower-case kebab-case, at most 32 characters.';
+                continue;
+            }
+
+            if (in_array($name, self::SERVER_PROGRAMS, true)) {
+                $errors[] = sprintf('%s takes the name of a program the panel runs itself. Pick another name, so "%s" in a command keeps meaning the panel\'s.', $label, $name);
+                continue;
+            }
+
+            if (!is_array($program)) {
+                $errors[] = $label . ' must be an object with "kind", "path" and "label".';
+                continue;
+            }
+
+            if (($program['kind'] ?? null) !== 'php-script') {
+                $errors[] = $label . '.kind must be "php-script", run under the account\'s own PHP.';
+            }
+
+            $path = $program['path'] ?? null;
+
+            if (!is_string($path) || $path === '' || str_starts_with($path, '/') || str_contains($path, '..')
+                || preg_match('/^[A-Za-z0-9._\/-]+\.(php|phar)$/', $path) !== 1) {
+                $errors[] = $label . '.path must be a .php or .phar file inside the plugin directory, relative to its root.';
+            }
+
+            $programLabel = $program['label'] ?? null;
+
+            if (!is_string($programLabel) || trim($programLabel) === '' || mb_strlen($programLabel) > 80) {
+                $errors[] = $label . '.label is required, at most 80 characters: it is what the administrator reads when approving it.';
+            }
+
+            $unknown = array_diff(array_keys($program), ['kind', 'path', 'label']);
+
+            if ($unknown !== []) {
+                $errors[] = sprintf('%s has keys the panel does not read: %s.', $label, implode(', ', $unknown));
+            }
         }
 
         return $errors;
@@ -1026,6 +1163,26 @@ final class Manifest
     public function declaresCommand(string $name): bool
     {
         return in_array($name, $this->commandNames(), true);
+    }
+
+    /**
+     * The programs this plugin ships for its commands, keyed by name.
+     *
+     * @return array<string, array{kind: string, path: string, label: string}>
+     */
+    public function programs(): array
+    {
+        $programs = $this->raw['programs'] ?? [];
+
+        if (!is_array($programs)) {
+            return [];
+        }
+
+        return array_filter(
+            $programs,
+            static fn (mixed $program, mixed $name): bool => is_string($name) && is_array($program),
+            ARRAY_FILTER_USE_BOTH
+        );
     }
 
     public function ui(): array

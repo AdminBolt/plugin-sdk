@@ -59,15 +59,33 @@ final class HookTest extends TestCase
         }
     }
 
-    public function test_the_three_families_partition_the_catalogue(): void
+    public function test_the_four_families_partition_the_catalogue(): void
     {
-        $union = [...Hook::blockable(), ...Hook::notifications(), ...Hook::lifecycle()];
+        $union = [...Hook::blockable(), ...Hook::notifications(), ...Hook::lifecycle(), ...Hook::schedules()];
 
         sort($union);
         $all = Hook::all();
         sort($all);
 
-        self::assertSame($all, $union, 'Every hook must be blockable, a notification, or lifecycle, and only one of them.');
+        self::assertSame($all, $union, 'Every hook must be blockable, a notification, lifecycle or a schedule, and only one of them.');
+    }
+
+    /**
+     * A schedule hook is the panel's clock: nothing can block it and it never
+     * names an account, so it is neither a blocking hook nor a notification.
+     */
+    public function test_the_clock_hooks_are_their_own_family(): void
+    {
+        self::assertSame(['schedule.minute', 'schedule.hourly', 'schedule.daily'], Hook::schedules());
+
+        foreach (Hook::schedules() as $hook) {
+            self::assertTrue(Hook::isKnown($hook));
+            self::assertTrue(Hook::isSchedule($hook));
+            self::assertFalse(Hook::isBlockable($hook));
+            self::assertNotContains($hook, Hook::notifications());
+        }
+
+        self::assertFalse(Hook::isSchedule(Hook::DOMAIN_CREATED));
     }
 
     /**

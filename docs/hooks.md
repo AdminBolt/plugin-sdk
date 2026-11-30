@@ -279,3 +279,25 @@ uninstall goes ahead whatever the answer.
 
 `plugin.installed` is the right place to provision whatever the plugin needs,
 because it runs once and the API key already works.
+
+### The clock
+
+| Hook | When | Payload |
+| --- | --- | --- |
+| `schedule.minute` | every minute | `at`: the minute, ISO 8601 UTC |
+| `schedule.hourly` | once an hour, at a minute fixed per plugin | `at` |
+| `schedule.daily` | once a day, at a time fixed per plugin | `at` |
+
+For a plugin with work of its own: polling the jobs it started, refreshing a
+feed, a nightly scan. The panel spreads the hourly and daily deliveries of
+different plugins over the hour and the day, so a hundred plugins do not all
+wake at 03:00.
+
+They are delivered like notifications, with two differences. **They are never
+retried**: a tick that missed is replaced by the next one, and a retry would
+only arrive late. And **they carry no account**: work on an account from a
+tick goes through [`clientForAccount()`](api.md#accounts-nobody-is-looking-at).
+
+A handler has the notification timeout to answer. Start work and return; do
+not do the work inside the delivery. Anything long belongs in an async
+command the next tick polls.

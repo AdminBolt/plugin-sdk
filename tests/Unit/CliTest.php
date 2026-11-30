@@ -215,6 +215,104 @@ final class CliTest extends TestCase
         self::assertFalse($manifest->declaresCommand('deploy'));
     }
 
+    public function test_input_travels_in_the_body_and_never_on_the_command_line(): void
+    {
+        $http = (new FakeHttpClient())->queueJson(200, ['status' => 'succeeded', 'exit_code' => 0, 'output' => '{}']);
+
+        $this->cli($http)->run('wpp', ['op' => 'install'], cwd: 'public_html', input: ['title' => 'My "site"; rm -rf /']);
+
+        $sent = json_decode((string) $http->lastRequest()['body'], true);
+
+        self::assertSame(['title' => 'My "site"; rm -rf /'], $sent['input']);
+        self::assertSame(['op' => 'install'], $sent['params']);
+    }
+
+    public function test_an_empty_input_is_still_an_object(): void
+    {
+        $http = (new FakeHttpClient())->queueJson(202, ['id' => 'j1', 'command' => 'wpp', 'status' => 'queued', 'finished' => false]);
+
+        $this->cli($http)->start('wpp', ['op' => 'probe'], cwd: 'public_html', input: []);
+
+        self::assertStringContainsString('"input":{}', (string) $http->lastRequest()['body']);
+    }
+
+    public function test_no_input_sends_no_input_key(): void
+    {
+        $http = (new FakeHttpClient())->queueJson(200, ['status' => 'succeeded', 'exit_code' => 0, 'output' => '']);
+
+        $this->cli($http)->run('artisan', ['command' => 'about'], cwd: 'shop');
+
+        self::assertArrayNotHasKey('input', json_decode((string) $http->lastRequest()['body'], true));
+    }
+
+    public function test_a_command_may_declare_a_json_stdin(): void
+    {
+        $errors = Manifest::validate($this->manifestWith([
+            'name' => 'install',
+            'program' => 'php',
+            'args' => ['install.php'],
+            'stdin' => ['type' => 'json', 'max_bytes' => 4096],
+        ]));
+
+        self::assertSame([], $errors);
+    }
+
+    public function test_a_stdin_that_is_not_json_or_too_large_is_refused(): void
+    {
+        $text = Manifest::validate($this->manifestWith([
+            'name' => 'install', 'program' => 'php', 'args' => ['install.php'], 'stdin' => ['type' => 'text'],
+        ]));
+        $large = Manifest::validate($this->manifestWith([
+            'name' => 'install', 'program' => 'php', 'args' => ['install.php'], 'stdin' => ['type' => 'json', 'max_bytes' => 2097152],
+        ]));
+
+        self::assertStringContainsString('"type": "json"', implode("\n", $text));
+        self::assertStringContainsString('max_bytes', implode("\n", $large));
+    }
+
+    public function test_a_command_may_run_a_program_the_plugin_ships(): void
+    {
+        $manifest = $this->manifestWith(['name' => 'wpp', 'program' => 'wpp', 'args' => ['probe']]);
+        $manifest['programs'] = ['wpp' => ['kind' => 'php-script', 'path' => 'runtime/wpp.phar', 'label' => 'WP Pilot site runtime']];
+
+        self::assertSame([], Manifest::validate($manifest));
+        self::assertSame(['wpp'], array_keys(Manifest::fromArray($manifest)->programs()));
+    }
+
+    public function test_a_command_naming_an_unknown_program_is_refused(): void
+    {
+        $errors = Manifest::validate($this->manifestWith(['name' => 'wpp', 'program' => 'wpp', 'args' => ['probe']]));
+
+        self::assertStringContainsString('neither a program the panel runs', implode("\n", $errors));
+    }
+
+    public function test_a_plugin_program_cannot_take_a_server_program_name_or_leave_its_directory(): void
+    {
+        $manifest = $this->manifestWith(['name' => 'about', 'program' => 'php', 'args' => ['-v']]);
+        $manifest['programs'] = [
+            'php' => ['kind' => 'php-script', 'path' => 'runtime/php.phar', 'label' => 'Not the panel\'s php'],
+            'escape' => ['kind' => 'php-script', 'path' => '../../etc/x.php', 'label' => 'Outside'],
+            'shell' => ['kind' => 'binary', 'path' => 'bin/run.sh', 'label' => 'A shell script'],
+        ];
+
+        $errors = implode("\n", Manifest::validate($manifest));
+
+        self::assertStringContainsString('programs.php takes the name of a program the panel runs', $errors);
+        self::assertStringContainsString('programs.escape.path', $errors);
+        self::assertStringContainsString('programs.shell.kind', $errors);
+    }
+
+    public function test_the_admin_cli_scope_alone_is_refused_with_the_way_out(): void
+    {
+        $manifest = $this->manifestWith(['name' => 'about', 'program' => 'php', 'args' => ['-v']]);
+        $manifest['api']['scopes'] = ['admin:cli:execute'];
+
+        $errors = implode("\n", Manifest::validate($manifest));
+
+        self::assertStringContainsString('reaches no endpoint', $errors);
+        self::assertStringContainsString('admin:account-grants:write', $errors);
+    }
+
     /**
      * @param  array<string, mixed> $command
      * @return array<string, mixed>

@@ -58,6 +58,14 @@ final class Plugin
     private ?ClientApi $client = null;
 
     /**
+     * Grants this process has already been given, by account username, so a
+     * tick that touches one account fifty times asks the panel once.
+     *
+     * @var array<string, array{grant: string, expires: int}>
+     */
+    private array $grants = [];
+
+    /**
      * Built on first use, and only when nothing was injected. A plugin that
      * never calls out keeps a curl handle it does not need out of memory.
      */
@@ -355,6 +363,40 @@ final class Plugin
     }
 
     /**
+     * The client API for an account nobody is looking at.
+     *
+     * clientFor() is the account a page or a hook is about, vouched for by
+     * the panel's envelope. Background work has no envelope: a schedule hook
+     * moving queued jobs along, a nightly scan of every account. This asks
+     * the panel for a short-lived grant for the named account instead, which
+     * needs the "admin:account-grants:write" scope an administrator approved.
+     *
+     * The panel refuses an account that does not exist, and one whose owner
+     * switched this plugin off for it. Every grant is audited.
+     */
+    public function clientForAccount(string $username): ClientApi
+    {
+        $held = $this->grants[$username] ?? null;
+
+        // Thirty seconds of margin, so a grant cannot expire between being
+        // handed out here and arriving at the panel.
+        if ($held === null || $held['expires'] <= time() + 30) {
+            $answer = $this->admin()->raw()->post('account-grants', ['account' => $username]);
+
+            $expires = strtotime((string) ($answer['expires_at'] ?? ''));
+
+            $held = [
+                'grant' => (string) ($answer['grant'] ?? ''),
+                'expires' => $expires === false ? time() : $expires,
+            ];
+
+            $this->grants[$username] = $held;
+        }
+
+        return $this->client($username, $held['grant']);
+    }
+
+    /**
      * Where this plugin keeps what it knows about one account.
      *
      * Settings are the operator's and apply to the whole plugin; this is the
@@ -371,6 +413,18 @@ final class Plugin
         };
 
         return Store::forAccount($this->config->path('data'), $account);
+    }
+
+    /**
+     * The same per-account store, for an account named outright.
+     *
+     * For background work, which has no request to take the account from:
+     * a schedule hook scanning every account keeps what it found for each
+     * one exactly where that account's page will look for it.
+     */
+    public function storeForAccount(string $username): Store
+    {
+        return Store::forAccount($this->config->path('data'), $username);
     }
 
     public function config(): Config

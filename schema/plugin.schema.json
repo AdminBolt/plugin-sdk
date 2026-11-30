@@ -334,7 +334,10 @@
                             "webserver.switched",
                             "plugin.installed",
                             "plugin.configured",
-                            "plugin.uninstalled"
+                            "plugin.uninstalled",
+                            "schedule.minute",
+                            "schedule.hourly",
+                            "schedule.daily"
                         ]
                     },
                     {
@@ -373,7 +376,10 @@
                                     "webserver.switched",
                                     "plugin.installed",
                                     "plugin.configured",
-                                    "plugin.uninstalled"
+                                    "plugin.uninstalled",
+                                    "schedule.minute",
+                                    "schedule.hourly",
+                                    "schedule.daily"
                                 ]
                             },
                             "blocking": {
@@ -716,7 +722,7 @@
                             "properties": {
                                 "program": {
                                     "type": "string",
-                                    "description": "A program name the panel is configured to run, such as \"php\" or \"composer\". Never a path: the panel resolves it, and resolves \"php\" to the version the account is on."
+                                    "description": "A program name the panel is configured to run, such as \"php\" or \"composer\". Never a path: the panel resolves it, and resolves \"php\" to the version the account is on. A name from this manifest's own \"programs\" is accepted too."
                                 },
                                 "args": {
                                     "type": "array",
@@ -807,7 +813,33 @@
                         "type": "boolean",
                         "default": false,
                         "description": "Run it as a job the plugin polls, for anything that outlives a request."
+                    },
+                    "stdin": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["type"],
+                        "description": "Data the program reads on stdin, sent by the plugin with each run: what no parameter type may carry, such as a title or a list, without any of it reaching the command line. Never logged, size-capped by the panel, and refused for a command that does not declare it.",
+                        "properties": {
+                            "type": { "enum": ["json"], "description": "The only format: one JSON object." },
+                            "max_bytes": { "type": "integer", "minimum": 1, "maximum": 1048576, "default": 65536, "description": "The largest document the panel passes on, in bytes." }
+                        }
                     }
+                }
+            }
+        },
+        "programs": {
+            "type": "object",
+            "description": "Programs the plugin ships for its own commands, keyed by the name a command's \"program\" uses. The panel copies each one, as approved, to a root-owned place no account can change, and runs that copy under the account's own PHP. A program whose bytes change needs approving again.",
+            "maxProperties": 8,
+            "propertyNames": { "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 32 },
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "path", "label"],
+                "properties": {
+                    "kind": { "enum": ["php-script"], "description": "Run with the account's own PHP command line, with the same overrides the panel's \"php\" program gets." },
+                    "path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.(php|phar)$", "description": "The file inside the plugin directory, relative to its root." },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 80, "description": "What the administrator reads on the approval screen." }
                 }
             }
         }
