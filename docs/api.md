@@ -44,6 +44,33 @@ Acting on another account with an admin or reseller key sends
 `X-Hosting-Account`. A reseller key may only name accounts it owns; a
 hosting-account key ignores the header entirely and always acts on itself.
 
+## Accounts nobody is looking at
+
+`clientFor()` acts on the account a page or a hook is about, and the panel's
+envelope is what vouches for it. Background work has no envelope: a
+`schedule.minute` handler moving jobs along, a nightly scan of every account.
+For that, ask the panel for a grant:
+
+```json
+"api": { "scopes": ["admin:hosting-accounts:read", "admin:account-grants:write", "client:cli:execute"] },
+"hooks": ["schedule.minute"]
+```
+
+```php
+$plugin->on(Hook::SCHEDULE_MINUTE, function () use ($plugin) {
+    foreach ($plugin->admin()->hostingAccounts()->all() as $account) {
+        $plugin->clientForAccount($account['username'])->cli()->jobs();
+    }
+});
+```
+
+The grant is short-lived and the SDK reuses it until it is close to expiring.
+The panel refuses an account that does not exist and one whose owner has
+switched the plugin off for it, and audits every grant it hands out.
+`admin:account-grants:write` is shown to the administrator as access to every
+account on the server, because that is what it is: ask for it only when the
+plugin has background work to do.
+
 ## Errors
 
 A non-2xx answer throws `ApiException`, carrying the panel's own message:

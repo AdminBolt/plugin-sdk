@@ -74,6 +74,17 @@ final class Hook
     public const PLUGIN_CONFIGURED = 'plugin.configured';
     public const PLUGIN_UNINSTALLED = 'plugin.uninstalled';
 
+    // The panel's clock. Not something that happened to a resource but a
+    // wake-up call, for a plugin with work of its own to move along: queued
+    // jobs to poll, a feed to refresh, a nightly scan. Delivered like a
+    // notification, but never retried, because by the time a retry would go
+    // out the next tick is already on its way. A handler has the
+    // notification timeout to answer, so it starts work and returns; it does
+    // not do the work inside the delivery.
+    public const SCHEDULE_MINUTE = 'schedule.minute';
+    public const SCHEDULE_HOURLY = 'schedule.hourly';
+    public const SCHEDULE_DAILY = 'schedule.daily';
+
     /**
      * Hooks that run inside the operation and can stop it.
      *
@@ -182,8 +193,23 @@ final class Hook
     {
         return array_values(array_filter(
             self::all(),
-            static fn (string $hook): bool => !self::isBlockable($hook) && !self::isLifecycle($hook)
+            static fn (string $hook): bool => !self::isBlockable($hook) && !self::isLifecycle($hook) && !self::isSchedule($hook)
         ));
+    }
+
+    /**
+     * The clock hooks, from the most frequent to the least.
+     *
+     * @return list<string>
+     */
+    public static function schedules(): array
+    {
+        return [self::SCHEDULE_MINUTE, self::SCHEDULE_HOURLY, self::SCHEDULE_DAILY];
+    }
+
+    public static function isSchedule(string $hook): bool
+    {
+        return in_array($hook, self::schedules(), true);
     }
 
     /**

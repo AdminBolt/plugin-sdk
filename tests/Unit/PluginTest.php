@@ -109,6 +109,44 @@ final class PluginTest extends TestCase
         }
     }
 
+    public function test_an_account_nobody_is_looking_at_is_reached_with_a_grant_the_panel_minted(): void
+    {
+        $http = (new FakeHttpClient())
+            ->queueJson(201, ['grant' => 'g-acme', 'expires_at' => gmdate('c', time() + 600), 'account' => ['username' => 'acme']])
+            ->queueJson(200, ['data' => []])
+            ->queueJson(200, ['data' => []]);
+
+        $plugin = Plugin::create($this->manifest(), $this->config(), http: $http);
+
+        $plugin->clientForAccount('acme')->domains()->all();
+        $plugin->clientForAccount('acme')->domains()->all();
+
+        self::assertSame('https://panel.test:2087/api/account-grants', $http->sent[0]['url']);
+        self::assertSame(['account' => 'acme'], json_decode((string) $http->sent[0]['body'], true));
+
+        // One grant, used twice: the second call did not ask again.
+        self::assertSame(3, $http->callCount());
+        self::assertSame('g-acme', $http->sent[2]['headers']['X-Plugin-Account-Grant'] ?? null);
+        self::assertSame('acme', $http->sent[2]['headers']['X-Hosting-Account'] ?? null);
+    }
+
+    public function test_a_grant_about_to_expire_is_replaced(): void
+    {
+        $http = (new FakeHttpClient())
+            ->queueJson(201, ['grant' => 'g-old', 'expires_at' => gmdate('c', time() + 10)])
+            ->queueJson(200, ['data' => []])
+            ->queueJson(201, ['grant' => 'g-new', 'expires_at' => gmdate('c', time() + 600)])
+            ->queueJson(200, ['data' => []]);
+
+        $plugin = Plugin::create($this->manifest(), $this->config(), http: $http);
+
+        $plugin->clientForAccount('acme')->domains()->all();
+        $plugin->clientForAccount('acme')->domains()->all();
+
+        self::assertSame(4, $http->callCount());
+        self::assertSame('g-new', $http->sent[3]['headers']['X-Plugin-Account-Grant'] ?? null);
+    }
+
     public function test_a_manifest_built_from_an_array_has_no_directory(): void
     {
         self::assertNull($this->manifest()->directory());

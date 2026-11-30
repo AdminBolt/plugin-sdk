@@ -261,6 +261,7 @@ copy of them.
 | `cwd` | `required` | `required`, `optional` or `none`: whether the caller names a directory inside the account home. |
 | `timeout` | `60` | Seconds, up to 1800. |
 | `async` | `false` | Run it as a job the plugin polls, for anything that outlives a request. |
+| `stdin` | | `{"type": "json", "max_bytes": 65536}`: the command reads a JSON document the plugin sends as `input`. |
 
 Parameter types are `enum`, `path`, `token`, `pattern` and `int`. There is no
 free string type, and no value may begin with a hyphen.
@@ -270,6 +271,28 @@ could run, and the scope is what the administrator actually approves.
 
 Full detail, including what the panel checks before it spawns anything, is in
 [commands.md](commands.md).
+
+## `programs`
+
+Programs the plugin ships for its own commands, keyed by the name a command's
+`program` uses:
+
+```json
+"programs": {
+    "wpp": { "kind": "php-script", "path": "runtime/wpp.phar", "label": "WP Pilot site runtime" }
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `kind` | `php-script`: run under the account's own PHP. The only kind. |
+| `path` | A `.php` or `.phar` file inside the plugin directory, relative to its root. |
+| `label` | What the administrator reads when approving it. |
+
+At most eight. A name may not be one the panel runs itself (`php`,
+`composer`, `git`, `npm`, `node`, `tail`, `find`). The panel runs a copy of
+the approved bytes, never the file in the plugin directory, and a changed file
+needs approving again. See [commands.md](commands.md#programs-a-plugin-ships).
 
 ## `provision`
 

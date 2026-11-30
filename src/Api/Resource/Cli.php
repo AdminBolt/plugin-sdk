@@ -80,13 +80,22 @@ final class Cli extends Resource
      * command the manifest marked async, or one with a long timeout, is
      * refused here and wants start() instead.
      *
+     * $input is the JSON document the program reads on stdin, for a command
+     * whose manifest entry declares "stdin". It is how a command takes data
+     * that no parameter type may carry, such as a site title or a list of
+     * slugs, without any of it reaching the command line. The panel checks
+     * its size, never logs it, and refuses it for a command that did not
+     * declare stdin.
+     *
      * @param array<string, mixed> $params
+     * @param array<string, mixed>|null $input
      */
     public function run(
         string $command,
         array $params = [],
         ?string $cwd = null,
         int|string|null $domainId = null,
+        ?array $input = null,
     ): CommandResult {
         return CommandResult::fromArray($this->client->post('cli/run', Arr::withoutNulls([
             'command' => $command,
@@ -95,6 +104,7 @@ final class Cli extends Resource
             // Which PHP an application's console runs under follows the
             // domain serving it, so a page that knows the domain says so.
             'domain_id' => $domainId,
+            'input' => self::input($input),
         ])));
     }
 
@@ -105,19 +115,24 @@ final class Cli extends Resource
      * is in flight, because two composer installs in one vendor directory
      * corrupt it.
      *
+     * $input is kept encrypted until the job starts and dropped once it has.
+     *
      * @param array<string, mixed> $params
+     * @param array<string, mixed>|null $input
      */
     public function start(
         string $command,
         array $params = [],
         ?string $cwd = null,
         int|string|null $domainId = null,
+        ?array $input = null,
     ): CommandJob {
         return CommandJob::fromArray($this->client->post('cli/jobs', Arr::withoutNulls([
             'command' => $command,
             'params' => $params !== [] ? $params : null,
             'cwd' => $cwd,
             'domain_id' => $domainId,
+            'input' => self::input($input),
         ])));
     }
 
@@ -156,5 +171,20 @@ final class Cli extends Resource
         }
 
         return null;
+    }
+
+    /**
+     * An empty input is still a JSON object on the wire. Encoded as a PHP
+     * array it would be "[]", which the program would read as a list.
+     *
+     * @param array<string, mixed>|null $input
+     */
+    private static function input(?array $input): array|\stdClass|null
+    {
+        if ($input === null) {
+            return null;
+        }
+
+        return $input === [] ? new \stdClass() : $input;
     }
 }
