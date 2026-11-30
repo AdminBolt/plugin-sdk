@@ -7,6 +7,7 @@ namespace AdminBolt\Plugin\Ui;
 use AdminBolt\Plugin\Exception\PluginException;
 use AdminBolt\Plugin\Support\Arr;
 use AdminBolt\Plugin\Support\Json;
+use AdminBolt\Plugin\Support\Translator;
 
 /**
  * Who is looking at a plugin page, and what they just did.
@@ -22,6 +23,8 @@ use AdminBolt\Plugin\Support\Json;
  */
 final class UiRequest
 {
+    private ?Translator $translator = null;
+
     public const PANEL_ADMIN = 'admin';
     public const PANEL_CLIENT = 'client';
     public const PANEL_RESELLER = 'reseller';
@@ -78,6 +81,34 @@ final class UiRequest
     public static function fromJson(string $json): self
     {
         return self::fromArray(Json::decode($json, 'UI request envelope'), $json);
+    }
+
+    /**
+     * The same request, translating with the plugin's own lang/ files. The
+     * runtime does this before a page or action sees the request.
+     */
+    public function withTranslator(Translator $translator): self
+    {
+        $copy = clone $this;
+        $copy->translator = $translator;
+
+        return $copy;
+    }
+
+    /**
+     * Text in the viewer's language, from the plugin's lang/<locale>.json,
+     * with each :placeholder filled in. English, filled in, when the plugin
+     * has no translation for it.
+     *
+     *     $request->t('Analytics is on for :domain.', ['domain' => $domain]);
+     *
+     * @param array<string, scalar|null> $replace
+     */
+    public function t(string $text, array $replace = []): string
+    {
+        return $this->translator === null
+            ? Translator::replace($text, $replace)
+            : $this->translator->translate($text, $replace, $this->locale);
     }
 
     public function isAction(): bool

@@ -157,7 +157,49 @@ Who may open a page at all is the `panel` field in the manifest, and the panel
 enforces it. A page declared for the admin panel cannot be opened by a
 customer, so a plugin does not have to check.
 
-## Components
+## In the viewer's language
+
+The panel tells you the viewer's language in `$request->locale` (`bg`,
+`pt_BR`, `en`...). Ship your translations as JSON files next to
+`plugin.json`, one per language, mapping the English text to the
+translation:
+
+```
+lang/bg.json
+lang/de.json
+lang/pt_BR.json
+```
+
+```json
+{
+    "Turn on": "Включи",
+    "Analytics is on for :domain.": "Анализите са включени за :domain."
+}
+```
+
+Then write every piece of text through `$request->t()`:
+
+```php
+Action::make('enable', $request->t('Turn on'));
+
+return UiResponse::notify($request->t('Analytics is on for :domain.', ['domain' => $domain]));
+```
+
+- Text with no translation is shown in English, so you can translate one
+  language at a time, and a half-translated file is never an error.
+- Placeholders are a colon and a name, as in the panel's own language files.
+  Use them instead of `sprintf()`, so a translator can move the value.
+- `pt_BR` falls back to `pt.json` when there is no `pt_BR.json`.
+- Outside a page, for example a veto message from a hook, use
+  `$plugin->translator()->translate($text, $replace, $locale)`.
+
+The panel reads the same files for what it draws from your manifest without
+asking your plugin: page titles and groups in the menu, and the labels and
+help of your settings. Put those strings in the files too.
+
+The store lists the languages your `lang/` directory has, so administrators
+can see which languages your pages speak before they install.
+
 
 | Component | For |
 | --- | --- |

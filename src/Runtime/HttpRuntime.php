@@ -14,6 +14,7 @@ use AdminBolt\Plugin\Logging\Logger;
 use AdminBolt\Plugin\Logging\NullLogger;
 use AdminBolt\Plugin\Manifest;
 use AdminBolt\Plugin\Support\Json;
+use AdminBolt\Plugin\Support\Translator;
 use AdminBolt\Plugin\Ui\UiRequest;
 use AdminBolt\Plugin\Ui\UiRouter;
 
@@ -182,7 +183,7 @@ final class HttpRuntime
         }
 
         try {
-            $request = UiRequest::fromJson($body);
+            $request = UiRequest::fromJson($body)->withTranslator(Translator::forManifest($this->manifest));
         } catch (\Throwable $e) {
             $this->logger->error('Could not read UI envelope', ['error' => $e->getMessage()]);
 
