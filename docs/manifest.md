@@ -60,8 +60,8 @@ there.
 ```json
 "category": "development",
 "screenshots": [
-    "screenshots/overview.png",
-    { "path": "screenshots/deploy.png", "caption": "A deploy, step by step" }
+    "screenshots/admin-overview.png",
+    { "path": "screenshots/client-deploy.png", "caption": "A deploy, step by step" }
 ]
 ```
 
@@ -100,6 +100,20 @@ a sentence.
 Who wrote a plugin is not read from the manifest. The panel badges what it
 built itself from a list it ships, and everything else as community work, so
 an `author` of "AdminBolt" in somebody else's plugin.json vouches for nothing.
+
+### Which panel a screenshot shows
+
+Start each file name with the panel it shows: `admin-`, `reseller-` or
+`client-`, for example `screenshots/light/admin-settings.png` or
+`screenshots/client-dashboard.png` (`_` or `.` after the word works too).
+A plugin often adds to more than one panel and the pictures look alike, so
+the plugin store groups a listing's screenshots into Admin panel, Reseller
+panel and Client panel, in that order, and names the panel under each
+picture. A file without one of those words is shown last, under More.
+
+The official `scripts/publish.sh` uploads each screenshot to the store with
+the panel read from its file name. A script of your own sends it as the
+`panel` field of the upload; see [plugin-structure.md](plugin-structure.md).
 
 ## Compatibility
 

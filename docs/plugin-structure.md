@@ -204,7 +204,11 @@ AdminBolt plugin marketplace, from the Plugins page. To publish there:
    exact same archive is a no-op (`200`), so a re-run CI job is harmless; a
    different archive under an existing version is refused (`409`).
 3. Screenshots are a separate upload, `POST /api/v1/plugins/{id}/images`, one
-   image per request. The archive panels download stays free of them.
+   image per request. The archive panels download stays free of them. Send
+   `panel` with each one, `admin`, `reseller` or `client`, so the listing
+   shows it under the panel it shows; the official `scripts/publish.sh` reads
+   it from the file name (`admin-settings.png`), see
+   [manifest.md](manifest.md#which-panel-a-screenshot-shows).
 
 A new version waits for review before panels are offered it, unless your
 account is verified for automatic approval. The marketplace's own

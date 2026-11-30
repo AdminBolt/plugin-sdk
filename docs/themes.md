@@ -45,7 +45,7 @@ be written in a sentence. Ship at least one.
 ```json
 "category": "appearance",
 "screenshots": [
-    { "path": "screenshots/light/admin.png", "dark": "screenshots/dark/admin.png", "caption": "The admin dashboard" }
+    { "path": "screenshots/light/admin-dashboard.png", "dark": "screenshots/dark/admin-dashboard.png", "caption": "The admin dashboard" }
 ]
 ```
 
@@ -53,9 +53,13 @@ A theme repaints the panel, and the panel has two appearances, so its own
 screenshot is the one place where showing only one is misleading: an operator
 on dark should not be sold a light dashboard. Ship both and pair them under
 `screenshots/light/` and `screenshots/dark/` with matching filenames -
-`screenshots/light/admin.png` next to `screenshots/dark/admin.png` - and the
+`screenshots/light/admin-dashboard.png` next to
+`screenshots/dark/admin-dashboard.png` - and the
 panel reads the pair with no `screenshots` entry needed at all. Declare them
-in the manifest instead when the order matters, or to caption them.
+in the manifest instead when the order matters, or to caption them. A theme
+repaints every panel, so show each one, named for it: `admin-dashboard.png`,
+`reseller-dashboard.png`, `client-dashboard.png`
+([which panel a screenshot shows](manifest.md#which-panel-a-screenshot-shows)).
 
 A `screenshots/` directory with no `light/`/`dark/` split under it is still
 read as it stands, for a theme with nothing to say about appearance - shown
