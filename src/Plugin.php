@@ -20,6 +20,7 @@ use AdminBolt\Plugin\Logging\NullLogger;
 use AdminBolt\Plugin\Runtime\CliRuntime;
 use AdminBolt\Plugin\Runtime\HttpRuntime;
 use AdminBolt\Plugin\Storage\Store;
+use AdminBolt\Plugin\Support\Translator;
 use AdminBolt\Plugin\Ui\Page;
 use AdminBolt\Plugin\Ui\UiRequest;
 use AdminBolt\Plugin\Ui\UiResponse;
@@ -63,6 +64,8 @@ final class Plugin
     private ?HttpClient $defaultHttp = null;
 
     private readonly UiRouter $ui;
+
+    private ?Translator $translator = null;
 
     public function __construct(
         private readonly Manifest $manifest,
@@ -373,6 +376,16 @@ final class Plugin
     public function config(): Config
     {
         return $this->config;
+    }
+
+    /**
+     * The plugin's own lang/<locale>.json files, for text a plugin writes
+     * outside a page, such as a veto message. On a page, $request->t() is
+     * the same thing in the viewer's language.
+     */
+    public function translator(): Translator
+    {
+        return $this->translator ??= Translator::forManifest($this->manifest);
     }
 
     public function manifest(): Manifest
