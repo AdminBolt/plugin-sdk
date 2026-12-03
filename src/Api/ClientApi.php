@@ -159,6 +159,12 @@ final class ClientApi
         ], static fn ($value): bool => $value !== null));
     }
 
+    /** Work for later, for this account (scope client:plugin-jobs:write). See {@see Jobs}. */
+    public function jobs(): Jobs
+    {
+        return new Jobs($this->client);
+    }
+
     /** The plugin's passwords and tokens for this account (scope client:plugin-secrets:write), kept encrypted by the panel. */
     public function secrets(): Secrets
     {

@@ -18,6 +18,20 @@ final class Field implements \JsonSerializable
     public const TYPE_DATE = 'date';
     public const TYPE_EMAIL = 'email';
     public const TYPE_URL = 'url';
+    public const TYPE_CHECKBOX_LIST = 'checkbox_list';
+    public const TYPE_MULTISELECT = 'multiselect';
+    public const TYPE_RADIO = 'radio';
+    public const TYPE_CODE = 'code';
+    public const TYPE_COLOR = 'color';
+    public const TYPE_KEY_VALUE = 'key_value';
+    public const TYPE_REPEATER = 'repeater';
+    public const TYPE_FILE = 'file';
+
+    /** What a repeater's rows may hold: one value per input, nothing nested. */
+    private const ROW_TYPES = [
+        self::TYPE_TEXT, self::TYPE_TEXTAREA, self::TYPE_NUMBER, self::TYPE_SELECT,
+        self::TYPE_TOGGLE, self::TYPE_DATE, self::TYPE_EMAIL, self::TYPE_URL, self::TYPE_COLOR,
+    ];
 
     private mixed $value = null;
 
@@ -31,6 +45,20 @@ final class Field implements \JsonSerializable
     private array $options = [];
 
     private bool $disabled = false;
+
+    private ?int $rows = null;
+
+    private ?string $language = null;
+
+    /** @var list<Field> a repeater's inputs, one set per row */
+    private array $schema = [];
+
+    /** @var array{key: string, value: string}|null a key-value field's column headings */
+    private ?array $columns = null;
+
+    private ?string $accept = null;
+
+    private ?int $maxKilobytes = null;
 
     private function __construct(
         private readonly string $name,
@@ -93,6 +121,126 @@ final class Field implements \JsonSerializable
         return new self($name, $label, self::TYPE_URL);
     }
 
+    /**
+     * Several of the options at once, as checkboxes. The value is the list of
+     * the checked option keys.
+     *
+     * @param array<string, string> $options value to label
+     */
+    public static function checkboxList(string $name, string $label, array $options): self
+    {
+        $field = new self($name, $label, self::TYPE_CHECKBOX_LIST);
+        $field->options = $options;
+
+        return $field;
+    }
+
+    /**
+     * Several of the options at once, as one dropdown. The value is the list
+     * of the chosen option keys.
+     *
+     * @param array<string, string> $options value to label
+     */
+    public static function multiselect(string $name, string $label, array $options): self
+    {
+        $field = new self($name, $label, self::TYPE_MULTISELECT);
+        $field->options = $options;
+
+        return $field;
+    }
+
+    /**
+     * One of a few options, all of them on show.
+     *
+     * @param array<string, string> $options value to label
+     */
+    public static function radio(string $name, string $label, array $options): self
+    {
+        $field = new self($name, $label, self::TYPE_RADIO);
+        $field->options = $options;
+
+        return $field;
+    }
+
+    /**
+     * A block of configuration or code, in a fixed-width font, with tabs and
+     * line breaks kept. The language is a hint for the panel, such as "json",
+     * "yaml", "nginx" or "php".
+     */
+    public static function code(string $name, string $label, string $language = 'text'): self
+    {
+        $field = new self($name, $label, self::TYPE_CODE);
+        $field->language = $language;
+
+        return $field;
+    }
+
+    /** A colour, as "#rrggbb". */
+    public static function color(string $name, string $label): self
+    {
+        return new self($name, $label, self::TYPE_COLOR);
+    }
+
+    /**
+     * Pairs the viewer adds and removes: headers, environment variables,
+     * labels. The value is an object of key to value; rows with an empty key
+     * are dropped.
+     */
+    public static function keyValue(string $name, string $label, string $keyLabel = 'Key', string $valueLabel = 'Value'): self
+    {
+        $field = new self($name, $label, self::TYPE_KEY_VALUE);
+        $field->columns = ['key' => $keyLabel, 'value' => $valueLabel];
+
+        return $field;
+    }
+
+    /**
+     * Rows of the same few inputs, added and removed by the viewer: a list of
+     * hosts with a port each, a list of rules. The value is a list of
+     * objects, one per row, keyed by the inputs' names.
+     *
+     * A row holds plain inputs only; no repeater in a repeater, no files.
+     */
+    public static function repeater(string $name, string $label, Field ...$fields): self
+    {
+        foreach ($fields as $field) {
+            if (!in_array($field->type, self::ROW_TYPES, true)) {
+                throw new \InvalidArgumentException(sprintf('A repeater row cannot hold a "%s" input (%s).', $field->type, $field->name));
+            }
+        }
+
+        $repeater = new self($name, $label, self::TYPE_REPEATER);
+        $repeater->schema = array_values($fields);
+
+        return $repeater;
+    }
+
+    /**
+     * A file the viewer uploads. It reaches the action as the file itself,
+     * read with $request->file($name); see {@see UploadedFile}.
+     *
+     * @param string|null $accept what the file picker offers, as in HTML:
+     *        ".csv,.txt" or "image/*"
+     * @param int|null $maxKilobytes the most the panel takes; the panel's own
+     *        limit applies when it is lower
+     */
+    public static function file(string $name, string $label, ?string $accept = null, ?int $maxKilobytes = null): self
+    {
+        $field = new self($name, $label, self::TYPE_FILE);
+        $field->accept = $accept;
+        $field->maxKilobytes = $maxKilobytes;
+
+        return $field;
+    }
+
+    /** How many lines a textarea or a code field shows before it scrolls. */
+    public function rows(int $rows): self
+    {
+        $this->rows = max(1, $rows);
+
+        return $this;
+    }
+
     public function value(mixed $value): self
     {
         $this->value = $value;
@@ -149,6 +297,12 @@ final class Field implements \JsonSerializable
             'placeholder' => $this->placeholder,
             'options' => $this->options ?: null,
             'disabled' => $this->disabled ?: null,
+            'rows' => $this->rows,
+            'language' => $this->language,
+            'fields' => $this->schema ?: null,
+            'columns' => $this->columns,
+            'accept' => $this->accept,
+            'max_kb' => $this->maxKilobytes,
         ], static fn ($value) => $value !== null);
     }
 }

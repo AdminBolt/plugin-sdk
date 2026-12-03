@@ -20,6 +20,9 @@ final class Form implements Component
 
     private ?string $description = null;
 
+    /** @var list<array{label: string, description?: string, fields: list<Field>}> */
+    private array $steps = [];
+
     private function __construct(private readonly string $action)
     {
     }
@@ -36,6 +39,22 @@ final class Form implements Component
     public function fields(Field ...$fields): self
     {
         $this->fields = [...$this->fields, ...$fields];
+
+        return $this;
+    }
+
+    /**
+     * One step of a form that is filled in a step at a time, with Back and
+     * Next between them and the submit button on the last. All the steps are
+     * submitted together, to the one action, as one set of values: a step is
+     * how the form is shown, not a separate request.
+     *
+     * A form has steps or fields, not both; fields() added to a form with
+     * steps are shown on a last step of their own.
+     */
+    public function step(string $label, Field ...$fields): self
+    {
+        $this->steps[] = ['label' => $label, 'fields' => array_values($fields)];
 
         return $this;
     }
@@ -70,9 +89,22 @@ final class Form implements Component
         return array_filter([
             'type' => $this->type(),
             'action' => $this->action,
-            'fields' => $this->fields,
+            'fields' => $this->steps === [] ? $this->fields : [],
+            'steps' => $this->steps === [] ? null : $this->allSteps(),
             'submit_label' => $this->submitLabel,
             'description' => $this->description,
         ], static fn ($value) => $value !== null);
+    }
+
+    /** @return list<array{label: string, fields: list<Field>}> */
+    private function allSteps(): array
+    {
+        $steps = $this->steps;
+
+        if ($this->fields !== []) {
+            $steps[] = ['label' => '', 'fields' => $this->fields];
+        }
+
+        return $steps;
     }
 }

@@ -225,6 +225,27 @@ that called it one would have misinformed the only person it exists for.
 The panel only delivers hooks the manifest declares. A handler for anything
 else never runs, and the SDK logs a warning at startup saying so.
 
+Another plugin's event is declared here too, as `<plugin-id>:<event>`, such
+as `"acme-backup:backup.finished"`. See [events between plugins](runtime.md#events-between-plugins).
+
+## `jobs`, `events` and `webhooks`
+
+```json
+"jobs": ["import-zone", "rebuild-index"],
+"events": ["backup.finished"],
+"webhooks": ["provider"]
+```
+
+The names of the plugin's [background jobs](runtime.md#background-jobs), the
+[events it emits](runtime.md#events-between-plugins) for other plugins, and
+the [webhooks](runtime.md#webhooks) the outside world may call. The panel
+refuses a job, an event or a webhook call for a name not listed.
+
+Each name is lower-case letters, digits, dots, dashes and underscores,
+starts with a letter or digit, and is at most 64 long; at most 50 in each
+list. A name listed twice fails validation. The SDK warns at startup about a
+declared job or webhook with no handler, and a handler for one not declared.
+
 ## `settings`
 
 Rendered by the panel as a form, stored encrypted, handed back through

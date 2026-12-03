@@ -187,6 +187,14 @@ final class UiRequest
     }
 
     /**
+     * A file uploaded through a Field::file() input, or null when none was.
+     */
+    public function file(string $key): ?UploadedFile
+    {
+        return UploadedFile::fromInput($this->input($key));
+    }
+
+    /**
      * A value the action carried, such as the row key of a table action.
      *
      * This made the round trip through the browser. Treat it as a statement

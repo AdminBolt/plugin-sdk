@@ -127,6 +127,25 @@ final class AdminApi
         return new Secrets($this->client);
     }
 
+    /** Work for later, server-wide (scope admin:plugin-jobs:write). See {@see Jobs}. */
+    public function jobs(): Jobs
+    {
+        return new Jobs($this->client);
+    }
+
+    /**
+     * Tell the plugins listening for it that something happened, as
+     * "<this plugin's id>:<event>" (scope admin:plugin-events:write). The
+     * event must be one the manifest declares under "events"; the panel
+     * delivers it to every active plugin that subscribed, through its queue.
+     *
+     * @param array<string, mixed> $data at most 64 KB as JSON
+     */
+    public function emit(string $event, array $data = []): void
+    {
+        $this->client->post('plugin-events', ['event' => $event, 'data' => $data === [] ? new \stdClass() : $data]);
+    }
+
     /**
      * Anything without a typed resource yet: system updates, runtimes,
      * migrations. The client signs and retries the call the same way.

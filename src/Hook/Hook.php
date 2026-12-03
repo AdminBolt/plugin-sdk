@@ -85,6 +85,11 @@ final class Hook
     public const SCHEDULE_HOURLY = 'schedule.hourly';
     public const SCHEDULE_DAILY = 'schedule.daily';
 
+    // A background job the plugin queued for itself (Plugin::job()). Only
+    // ever delivered to the plugin that queued it, so it is never declared
+    // under "hooks"; retried on the panel's backoff like a notification.
+    public const PLUGIN_JOB = 'plugin.job';
+
     /**
      * Hooks that run inside the operation and can stop it.
      *
@@ -162,7 +167,18 @@ final class Hook
 
     public static function isKnown(string $hook): bool
     {
-        return in_array($hook, self::all(), true);
+        return in_array($hook, self::all(), true) || self::isPluginEvent($hook);
+    }
+
+    /**
+     * Whether this names another plugin's event: "<plugin-id>:<event>", such
+     * as "acme-backup:backup.finished". Declared under "hooks" by a plugin
+     * that wants it, emitted with Plugin::emit() by the plugin whose id it
+     * names. (Not a constant: every string constant here is a hook name.)
+     */
+    public static function isPluginEvent(string $hook): bool
+    {
+        return preg_match('/^[a-z0-9][a-z0-9-]{1,62}:[a-z0-9][a-z0-9_.-]{0,63}$/', $hook) === 1;
     }
 
     /**
@@ -213,13 +229,14 @@ final class Hook
     }
 
     /**
-     * The plugin's own install lifecycle, as opposed to a hosting operation.
+     * The plugin's own: its install lifecycle and the jobs it queued, as
+     * opposed to a hosting operation. Each goes to that one plugin only.
      *
      * @return list<string>
      */
     public static function lifecycle(): array
     {
-        return [self::PLUGIN_INSTALLED, self::PLUGIN_CONFIGURED, self::PLUGIN_UNINSTALLED];
+        return [self::PLUGIN_INSTALLED, self::PLUGIN_CONFIGURED, self::PLUGIN_UNINSTALLED, self::PLUGIN_JOB];
     }
 
     public static function isLifecycle(string $hook): bool

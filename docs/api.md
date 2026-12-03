@@ -127,6 +127,13 @@ are 1 to 64 letters, digits, dots, dashes and underscores; a value is at most
 8 KB, up to 200 in one set. A setting of type `secret` in the manifest is
 still the place for what the administrator types in.
 
+## Jobs and events
+
+Background jobs (`admin:plugin-jobs:write`, `client:plugin-jobs:write`) and
+events for other plugins (`admin:plugin-events:write`) are described in
+[jobs, events, webhooks and health](runtime.md). All three scopes are shown to
+the administrator as low risk.
+
 ## Errors
 
 A non-2xx answer throws `ApiException`, carrying the panel's own message:

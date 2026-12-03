@@ -6,6 +6,7 @@ namespace AdminBolt\Plugin\Runtime;
 
 use AdminBolt\Plugin\Config;
 use AdminBolt\Plugin\Exception\SignatureException;
+use AdminBolt\Plugin\Health\Health;
 use AdminBolt\Plugin\Hook\Dispatcher;
 use AdminBolt\Plugin\Hook\HookRequest;
 use AdminBolt\Plugin\Hook\HookResponse;
@@ -17,6 +18,8 @@ use AdminBolt\Plugin\Support\Json;
 use AdminBolt\Plugin\Support\Translator;
 use AdminBolt\Plugin\Ui\UiRequest;
 use AdminBolt\Plugin\Ui\UiRouter;
+use AdminBolt\Plugin\Webhook\WebhookRequest;
+use AdminBolt\Plugin\Webhook\WebhookResponse;
 
 /**
  * Serves hook deliveries over HTTP.
@@ -31,8 +34,10 @@ use AdminBolt\Plugin\Ui\UiRouter;
  *   POST  /              a hook delivery, signature required
  *   POST  /ui/{slug}     render a panel page, signature required
  *   POST  /ui/{slug}/{action}  run a page action, signature required
+ *   POST  /webhook/{name} a call from outside that the panel forwarded, signature required
  *   GET   /ui/{slug}/... a file from a built front end, no signature
- *   GET   /health        a liveness probe, signature optional
+ *   GET   /health        a liveness probe, signature optional; signed, it
+ *                        carries the plugin's own health check
  *
  * The asset GETs are the one unsigned path, and deliberately so. What they
  * serve is a built bundle: scripts, styles and fonts that ship inside the
@@ -55,6 +60,10 @@ final class HttpRuntime
         private readonly Dispatcher $dispatcher,
         private readonly Logger $logger = new NullLogger(),
         private readonly ?UiRouter $ui = null,
+        /** @var array<string, \Closure(WebhookRequest): WebhookResponse> */
+        private readonly array $webhooks = [],
+        /** @var (\Closure(): Health)|null */
+        private readonly ?\Closure $healthCheck = null,
     ) {
     }
 
@@ -104,6 +113,10 @@ final class HttpRuntime
             ]);
 
             return $this->json(401, ['status' => 'error', 'message' => 'Invalid signature.']);
+        }
+
+        if (str_starts_with($path, '/webhook/')) {
+            return $this->webhook($body);
         }
 
         // Everything under /ui is the panel rendering a page or running one
@@ -239,6 +252,75 @@ final class HttpRuntime
     }
 
     /**
+     * A call from outside, forwarded by the panel. The webhook comes from the
+     * signed envelope rather than the path, as a page's slug does.
+     */
+    private function webhook(string $body): RuntimeResult
+    {
+        try {
+            $request = WebhookRequest::fromJson($body);
+        } catch (\Throwable $e) {
+            $this->logger->error('Could not read webhook envelope', ['error' => $e->getMessage()]);
+
+            return $this->json(400, ['status' => 'error', 'message' => 'Malformed webhook envelope.']);
+        }
+
+        $handler = $this->webhooks[$request->name] ?? null;
+
+        if ($handler === null) {
+            return $this->json(404, ['status' => 'error', 'message' => 'No such webhook.']);
+        }
+
+        $started = microtime(true);
+
+        try {
+            $response = $handler($request);
+        } catch (\Throwable $e) {
+            $this->logger->error('Webhook handler threw', [
+                'webhook' => $request->name,
+                'exception' => $e::class,
+                'error' => $e->getMessage(),
+            ]);
+
+            // The caller is a machine that retries on a 5xx, which is
+            // usually what a failed handler wants.
+            return $this->json(200, ['status' => 'ok', 'response' => WebhookResponse::text('', 500)]);
+        }
+
+        $this->logger->info('Handled a webhook', [
+            'webhook' => $request->name,
+            'status' => $response->status,
+            'duration_ms' => (int) ((microtime(true) - $started) * 1000),
+        ]);
+
+        return $this->json(200, ['status' => 'ok', 'response' => $response]);
+    }
+
+    /**
+     * The plugin's own word on how it is doing, or null when it has none.
+     *
+     * @return array{status: string, message: ?string}|null
+     */
+    private function healthReport(): ?array
+    {
+        if ($this->healthCheck === null) {
+            return null;
+        }
+
+        try {
+            $health = ($this->healthCheck)();
+        } catch (\Throwable $e) {
+            $this->logger->error('Health check threw', ['exception' => $e::class, 'error' => $e->getMessage()]);
+
+            return Health::failing('The health check failed: ' . $e->getMessage())->jsonSerialize();
+        }
+
+        return $health instanceof Health
+            ? $health->jsonSerialize()
+            : Health::failing('The health check did not return a Health.')->jsonSerialize();
+    }
+
+    /**
      * @param array<string, string> $headers
      *
      * @throws SignatureException
@@ -293,6 +375,8 @@ final class HttpRuntime
             'handled_hooks' => $this->dispatcher->registeredHooks(),
             'pages' => $this->ui?->pageSlugs() ?? [],
             'actions' => $this->ui?->actionNames() ?? [],
+            'webhooks' => array_keys($this->webhooks),
+            'health' => $this->healthReport(),
             'php' => PHP_VERSION,
         ]);
     }

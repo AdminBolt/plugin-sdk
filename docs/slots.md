@@ -104,10 +104,10 @@ name you probably meant.
 
 ## What a slot may contain
 
-`Stat`, `Table`, `Section`, `Alert`, `Text` and `Output`. Anything with a
-button on it is dropped, including a table's row actions and an alert's
-action: an action is wired to the page rendering it, and in a footer there is
-no page to wire it to. A slot that wants a button links to one of the plugin's
+`Stat`, `Table`, `Section`, `Alert`, `Text`, `Output`, `Chart` and `Tabs`.
+Anything with a button on it is dropped, including a table's row actions and
+an alert's action: an action is wired to the page rendering it, and in a
+footer there is no page to wire it to. A slot that wants a button links to one of the plugin's
 own pages instead, which `Text::markdown()` will do.
 
 ## What it costs

@@ -29,6 +29,10 @@ against each other.
 | Signed transport | `app/Plugins/PluginClient.php` |
 | Key minting and scope mapping | `app/Plugins/PluginKeyMinter.php` |
 | Settings | `PluginProvisioner::writeSettings()`, the Configure action on the Plugins page |
+| Background jobs | `POST /api/plugin-jobs`, `POST /api/client/plugin-jobs`, `PluginHookDispatcher::queueJob()` |
+| Events between plugins | `POST /api/plugin-events`, `PluginHookDispatcher::emitEvent()` |
+| Webhooks | `App\Http\Controllers\PluginWebhookController`, route `/plugin-webhooks/{plugin}/{name}` |
+| Health | `App\Plugins\PluginHealthCheck`, `bolt:check-plugin-health` every five minutes |
 
 ## Minting the key
 
@@ -130,6 +134,29 @@ idempotency on it.
 Exponential backoff, a handful of attempts, then park the delivery in the log.
 Disable a plugin automatically only after sustained failure, and say so
 loudly: a silently disabled billing plugin is worse than a failing one.
+
+## Jobs, events, webhooks and health
+
+A job is a `plugin.job` delivery recorded for the plugin that queued it and
+dispatched with its delay; it goes through the same queue, retries and log as
+a notification hook, with the job timeout instead of the hook's, and its
+failures do not count toward switching the plugin off. An event is queued as
+the hook `<emitter-id>:<event>` for every active plugin that subscribed,
+always under the id of the key that sent it.
+
+A webhook call is taken on the panel's public address, outside the session,
+cookie and CSRF middleware, and posted signed to the plugin's
+`/webhook/<name>` as an envelope (`webhook`, `method`, `headers` without the
+panel's cookies, `query`, `body` with `body_encoding` `utf8` or `base64`,
+`ip`, `received_at`). The plugin answers `{"status": "ok", "response":
+{"status", "body", "content_type"}}`, and the panel serves it as JSON or
+plain text only, with `nosniff` and a sandboxing content security policy.
+
+The health probe is the signed `GET /health` over an empty body; the SDK
+answers with `health: {status, message}` when the plugin has a check. The
+result is kept on `plugin_installations` (`health_status`,
+`health_message`, `health_checked_at`) and the administrators are notified on
+a change only.
 
 ## Provisioning
 

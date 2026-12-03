@@ -115,6 +115,29 @@ Responses:
 | `UiResponse::replace($page)` | swap in a different page |
 | `UiResponse::invalid([...])` | reject a form, errors under the fields |
 
+### Asking first
+
+An action that needs a value or two (a reason, a new name, a size) asks for
+them in a modal over the page, instead of the plugin drawing a page for it:
+
+```php
+->rowActions(
+    Action::make('rename', 'Rename')
+        ->form(Field::text('new_name', 'New name')->required())
+        ->modal('Rename the site', 'The old address stops working.', 'Rename it'),
+)
+```
+
+The values reach the handler as `$request->input()`, as a form's do, next to
+the row's `$request->argument()`. A required input is checked by the panel
+before the modal lets go, and `UiResponse::invalid(['new_name' => '...'])`
+keeps the modal open with the error under the input. Header actions take a
+form the same way. Every input type below works in a modal.
+
+A panel older than this feature runs the action straight away, with no input.
+The handler checks for the input anyway, as it would for a crafted request,
+and answers `UiResponse::invalid()` when it is missing.
+
 ## Forms
 
 ```php
@@ -143,6 +166,95 @@ the viewer where it goes before they take it.
 `required` on a field is a courtesy to the person filling the form in. Validate
 on arrival: the values reach the plugin over HTTP and nothing stops a crafted
 submission omitting one.
+
+### Inputs
+
+| | what the action receives |
+| --- | --- |
+| `Field::text()`, `email()`, `url()`, `number()`, `date()`, `color()` | a string (`#rrggbb` for a colour) |
+| `Field::textarea()`, `Field::code($name, $label, 'json')` | a string; `->rows(12)` sets the height, a code field keeps tabs and long lines |
+| `Field::select()`, `Field::radio()` | the chosen option's key |
+| `Field::multiselect()`, `Field::checkboxList()` | a list of the chosen keys |
+| `Field::toggle()` | true or false |
+| `Field::secret()` | a string, never sent back to the browser |
+| `Field::keyValue($name, $label, 'Header', 'Value')` | an object of key to value, rows with an empty key dropped |
+| `Field::repeater($name, $label, Field::text('host', 'Host'), Field::number('port', 'Port'))` | a list of rows, each an object keyed by the inputs' names |
+| `Field::file($name, $label, '.csv,text/csv', 512)` | the file, read with `$request->file($name)` |
+
+A repeater's row holds plain inputs: no repeater inside a repeater and no
+file. A list input's `value()` is a list, or for `keyValue()` an object.
+
+An upload never reaches the plugin as a request of its own. The panel takes
+it, holds it to its own limit (5 MB unless the operator changed it, or the
+`$maxKilobytes` given, whichever is lower) and hands it over inside the
+signed action request:
+
+```php
+$plugin->action('import', function (UiRequest $request) {
+    $file = $request->file('hosts');   // AdminBolt\Plugin\Ui\UploadedFile, or null
+
+    if ($file === null) {
+        return UiResponse::invalid(['hosts' => 'Choose a file.']);
+    }
+
+    foreach (explode("\n", $file->contents()) as $line) {
+        // ...
+    }
+
+    return UiResponse::notify(sprintf('%s imported.', $file->name));
+});
+```
+
+The name and the type are what the viewer's browser said. Read the contents
+before trusting what the file is.
+
+### Steps
+
+A long form is filled in a step at a time:
+
+```php
+Form::make('setup')
+    ->step('Account', Field::text('account', 'Account id')->required())
+    ->step('Region', Field::select('region', 'Data region', ['eu' => 'Europe']))
+    ->submitLabel('Finish setup');
+```
+
+Back and Next only choose which step shows. Every step is submitted together,
+to the one action, as one set of values; an error sent back with
+`UiResponse::invalid()` is shown under its input, on whichever step that is.
+
+## Tabs
+
+Parts of a page side by side, one on show at a time:
+
+```php
+use AdminBolt\Plugin\Ui\Tabs;
+
+Tabs::make()
+    ->tab('Overview', $stats, $recent)->icon('heroicon-o-home')
+    ->tab('Settings', $form)
+    ->tab('Logs', $output);
+```
+
+Every tab comes with the page, so switching asks the plugin for nothing. A
+tab that is expensive to build belongs on a page of its own.
+
+## Charts
+
+```php
+use AdminBolt\Plugin\Ui\Chart;
+
+Chart::line('Requests a day')
+    ->labels(['Mon', 'Tue', 'Wed'])
+    ->dataset('Hits', [120, 340, 210])
+    ->dataset('Blocked', [4, 12, 7]);
+```
+
+`line`, `bar`, `pie` and `doughnut`. One number per label in every dataset;
+a pie or a doughnut takes one dataset, its labels naming the slices. The
+plugin sends numbers and the panel chooses the colours, so a chart follows
+the operator's theme and the dark mode. `->height(240)` caps how tall it is.
+Charts and tabs also work in a [slot](slots.md), a dashboard's for example.
 
 ## Who is looking
 

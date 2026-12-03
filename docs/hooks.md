@@ -269,9 +269,12 @@ the request is scoped and audited.
 | `plugin.installed` | after install, before the first operational delivery | `version` |
 | `plugin.configured` | an operator changed a setting | `changed`: the keys whose value changed |
 | `plugin.uninstalled` | before the panel removes the files; last chance to clean up externally | `version`, `keep_data`: true when the administrator keeps the plugin's data, so leave what it needs to start again |
+| `plugin.job` | a [background job](runtime.md#background-jobs) the plugin queued is due | `job`: its name, `data`: what it was queued with |
 
 Only the plugin itself is told about its own lifecycle, and only when it
-subscribed. `plugin.configured` names the settings, never their values: the
+subscribed. `plugin.job` is the exception to subscribing: a plugin never
+declares it, and it reaches the plugin that queued the job through
+`$plugin->job()`, retried on the panel's backoff. `plugin.configured` names the settings, never their values: the
 values are already in `runtime.json`, and a secret has no business travelling
 twice. `plugin.uninstalled` is delivered synchronously, because once the files
 are gone there is nobody to deliver it to; it gets ten seconds, and the
@@ -299,5 +302,14 @@ only arrive late. And **they carry no account**: work on an account from a
 tick goes through [`clientForAccount()`](api.md#accounts-nobody-is-looking-at).
 
 A handler has the notification timeout to answer. Start work and return; do
-not do the work inside the delivery. Anything long belongs in an async
-command the next tick polls.
+not do the work inside the delivery. Anything long belongs in a
+[background job](runtime.md#background-jobs), or in an async command the next
+tick polls.
+
+### Other plugins' events
+
+A plugin that emits events (see [events between plugins](runtime.md#events-between-plugins))
+adds hooks of its own, named `<plugin-id>:<event>`: `acme-backup:backup.finished`.
+They are subscribed to and delivered like notification hooks, never
+blocking, with the payload `plugin`, `event` and `data`. What `data` holds is
+up to the plugin that emits it; its documentation is the catalogue for them.
