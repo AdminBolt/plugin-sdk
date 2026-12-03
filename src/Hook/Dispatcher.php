@@ -150,6 +150,13 @@ final class Dispatcher
                 return $result;
             }
 
+            if ($result->status === HookResponse::STATUS_ERROR) {
+                // Returned rather than thrown, but the same failure: the
+                // panel must see it to retry a job or apply the fail policy.
+                $errors[] = (string) $result->message;
+                continue;
+            }
+
             $mutations = [...$mutations, ...$result->mutations];
             $data = [...$data, ...$result->data];
         }

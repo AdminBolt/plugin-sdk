@@ -341,6 +341,11 @@
                         ]
                     },
                     {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{1,62}:[a-z0-9][a-z0-9_.-]{0,63}$",
+                        "description": "Another plugin's event, as <plugin-id>:<event>."
+                    },
+                    {
                         "type": "object",
                         "required": [
                             "event"
@@ -349,37 +354,44 @@
                         "properties": {
                             "event": {
                                 "type": "string",
-                                "enum": [
-                                    "domain.creating",
-                                    "domain.created",
-                                    "domain.deleting",
-                                    "domain.deleted",
-                                    "domain.renamed",
-                                    "account.creating",
-                                    "account.created",
-                                    "account.deleting",
-                                    "account.deleted",
-                                    "account.suspended",
-                                    "account.unsuspended",
-                                    "account.transferred",
-                                    "dns_record.creating",
-                                    "dns_record.created",
-                                    "dns_record.updated",
-                                    "dns_record.deleted",
-                                    "email_account.creating",
-                                    "email_account.created",
-                                    "email_account.deleted",
-                                    "database.creating",
-                                    "database.created",
-                                    "database.deleted",
-                                    "certificate.issued",
-                                    "webserver.switched",
-                                    "plugin.installed",
-                                    "plugin.configured",
-                                    "plugin.uninstalled",
-                                    "schedule.minute",
-                                    "schedule.hourly",
-                                    "schedule.daily"
+                                "anyOf": [
+                                    {
+                                        "enum": [
+                                            "domain.creating",
+                                            "domain.created",
+                                            "domain.deleting",
+                                            "domain.deleted",
+                                            "domain.renamed",
+                                            "account.creating",
+                                            "account.created",
+                                            "account.deleting",
+                                            "account.deleted",
+                                            "account.suspended",
+                                            "account.unsuspended",
+                                            "account.transferred",
+                                            "dns_record.creating",
+                                            "dns_record.created",
+                                            "dns_record.updated",
+                                            "dns_record.deleted",
+                                            "email_account.creating",
+                                            "email_account.created",
+                                            "email_account.deleted",
+                                            "database.creating",
+                                            "database.created",
+                                            "database.deleted",
+                                            "certificate.issued",
+                                            "webserver.switched",
+                                            "plugin.installed",
+                                            "plugin.configured",
+                                            "plugin.uninstalled",
+                                            "schedule.minute",
+                                            "schedule.hourly",
+                                            "schedule.daily"
+                                        ]
+                                    },
+                                    {
+                                        "pattern": "^[a-z0-9][a-z0-9-]{1,62}:[a-z0-9][a-z0-9_.-]{0,63}$"
+                                    }
                                 ]
                             },
                             "blocking": {
@@ -406,6 +418,36 @@
                     }
                 ]
             }
+        },
+        "jobs": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+            },
+            "description": "Background jobs the plugin queues for itself through the panel's queue. Each is handled with Plugin::job() and delivered to this plugin alone as plugin.job."
+        },
+        "events": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+            },
+            "description": "Events the plugin emits for other plugins, which subscribe to them under hooks as <plugin-id>:<event>."
+        },
+        "webhooks": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+            },
+            "description": "Webhooks the outside world may call at /plugin-webhooks/<plugin-id>/<name> on the panel, handed to the plugin signed."
         },
         "settings": {
             "type": "array",
@@ -817,11 +859,24 @@
                     "stdin": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["type"],
+                        "required": [
+                            "type"
+                        ],
                         "description": "Data the program reads on stdin, sent by the plugin with each run: what no parameter type may carry, such as a title or a list, without any of it reaching the command line. Never logged, size-capped by the panel, and refused for a command that does not declare it.",
                         "properties": {
-                            "type": { "enum": ["json"], "description": "The only format: one JSON object." },
-                            "max_bytes": { "type": "integer", "minimum": 1, "maximum": 1048576, "default": 65536, "description": "The largest document the panel passes on, in bytes." }
+                            "type": {
+                                "enum": [
+                                    "json"
+                                ],
+                                "description": "The only format: one JSON object."
+                            },
+                            "max_bytes": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1048576,
+                                "default": 65536,
+                                "description": "The largest document the panel passes on, in bytes."
+                            }
                         }
                     }
                 }
@@ -831,15 +886,36 @@
             "type": "object",
             "description": "Programs the plugin ships for its own commands, keyed by the name a command's \"program\" uses. The panel copies each one, as approved, to a root-owned place no account can change, and runs that copy under the account's own PHP. A program whose bytes change needs approving again.",
             "maxProperties": 8,
-            "propertyNames": { "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 32 },
+            "propertyNames": {
+                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+                "maxLength": 32
+            },
             "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["kind", "path", "label"],
+                "required": [
+                    "kind",
+                    "path",
+                    "label"
+                ],
                 "properties": {
-                    "kind": { "enum": ["php-script"], "description": "Run with the account's own PHP command line, with the same overrides the panel's \"php\" program gets." },
-                    "path": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.(php|phar)$", "description": "The file inside the plugin directory, relative to its root." },
-                    "label": { "type": "string", "minLength": 1, "maxLength": 80, "description": "What the administrator reads on the approval screen." }
+                    "kind": {
+                        "enum": [
+                            "php-script"
+                        ],
+                        "description": "Run with the account's own PHP command line, with the same overrides the panel's \"php\" program gets."
+                    },
+                    "path": {
+                        "type": "string",
+                        "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.(php|phar)$",
+                        "description": "The file inside the plugin directory, relative to its root."
+                    },
+                    "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80,
+                        "description": "What the administrator reads on the approval screen."
+                    }
                 }
             }
         }

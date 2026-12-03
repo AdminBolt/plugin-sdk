@@ -19,6 +19,9 @@ use AdminBolt\Plugin\Ui\SlotPosition;
  */
 final class Manifest
 {
+    /** A job, event or webhook name. */
+    private const NAME_PATTERN = '/^[a-z0-9][a-z0-9_.-]{0,63}$/';
+
     public const FILENAME = 'plugin.json';
 
     /** Wire format version. Bumped only for a breaking manifest change. */
@@ -186,6 +189,9 @@ final class Manifest
         $errors = [...$errors, ...self::validateProvision($data)];
         $errors = [...$errors, ...self::validatePrograms($data)];
         $errors = [...$errors, ...self::validateCommands($data)];
+        $errors = [...$errors, ...self::validateNames('jobs', Arr::get($data, 'jobs', []))];
+        $errors = [...$errors, ...self::validateNames('events', Arr::get($data, 'events', []))];
+        $errors = [...$errors, ...self::validateNames('webhooks', Arr::get($data, 'webhooks', []))];
 
         return $errors;
     }
@@ -1054,6 +1060,42 @@ final class Manifest
         return $errors;
     }
 
+    /**
+     * The names a plugin declares for its background jobs, the events it
+     * emits for other plugins and its webhooks: lower case, digits, dots,
+     * dashes and underscores, as they appear in a URL and a hook name.
+     *
+     * @return list<string>
+     */
+    private static function validateNames(string $key, mixed $names): array
+    {
+        if ($names === []) {
+            return [];
+        }
+
+        if (!is_array($names) || !array_is_list($names)) {
+            return [sprintf('"%s" must be a list of names.', $key)];
+        }
+
+        $errors = [];
+
+        foreach ($names as $index => $name) {
+            if (!is_string($name) || preg_match(self::NAME_PATTERN, $name) !== 1) {
+                $errors[] = sprintf(
+                    '%s[%d] must be 1 to 64 lower-case letters, digits, dots, dashes or underscores, starting with a letter or digit.',
+                    $key,
+                    $index,
+                );
+            }
+        }
+
+        if (count($names) !== count(array_unique(array_map('strval', array_filter($names, 'is_string'))))) {
+            $errors[] = sprintf('"%s" names one of them twice.', $key);
+        }
+
+        return $errors;
+    }
+
     /** @return list<string> */
     private static function validateScopes(mixed $scopes): array
     {
@@ -1106,6 +1148,34 @@ final class Manifest
         }
 
         return $normalised;
+    }
+
+    /** @return list<string> the background jobs the plugin queues for itself */
+    public function jobs(): array
+    {
+        return $this->names('jobs');
+    }
+
+    /** @return list<string> the events the plugin emits for other plugins */
+    public function events(): array
+    {
+        return $this->names('events');
+    }
+
+    /** @return list<string> the webhooks the outside world may call */
+    public function webhooks(): array
+    {
+        return $this->names('webhooks');
+    }
+
+    /** @return list<string> */
+    private function names(string $key): array
+    {
+        $names = $this->raw[$key] ?? [];
+
+        return is_array($names)
+            ? array_values(array_filter($names, static fn ($name): bool => is_string($name) && preg_match(self::NAME_PATTERN, $name) === 1))
+            : [];
     }
 
     /** @return list<string> */

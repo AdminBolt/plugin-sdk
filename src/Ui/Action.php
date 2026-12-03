@@ -31,6 +31,12 @@ final class Action implements \JsonSerializable
     /** @var array<string, mixed> */
     private array $arguments = [];
 
+    /** @var list<Field> */
+    private array $form = [];
+
+    /** @var array{heading?: string, description?: string, submit_label?: string} */
+    private array $modal = [];
+
     private function __construct(
         private readonly string $name,
         private readonly string $label,
@@ -124,6 +130,39 @@ final class Action implements \JsonSerializable
         return $this;
     }
 
+    /**
+     * Ask for a few values before running, in a modal over the page: a
+     * reason, a new name, the size of something. The values reach the
+     * handler as $request->input(), the same as a form's, and a required
+     * input is checked by the panel before the modal lets go.
+     *
+     * The page stays as it is behind the modal, so a table row's action can
+     * ask for something without the plugin drawing a page for it. An error
+     * the handler sends back with UiResponse::invalid() is shown in the
+     * modal, next to the input it names.
+     */
+    public function form(Field ...$fields): self
+    {
+        $this->form = [...$this->form, ...$fields];
+
+        return $this;
+    }
+
+    /**
+     * The modal's heading, the sentence under it and the label of its
+     * button. The heading defaults to the action's label.
+     */
+    public function modal(?string $heading = null, ?string $description = null, ?string $submitLabel = null): self
+    {
+        $this->modal = array_filter([
+            'heading' => $heading,
+            'description' => $description,
+            'submit_label' => $submitLabel,
+        ], static fn (?string $value): bool => $value !== null);
+
+        return $this;
+    }
+
     public function name(): string
     {
         return $this->name;
@@ -141,6 +180,8 @@ final class Action implements \JsonSerializable
             'disabled' => $this->disabled ?: null,
             'arguments' => $this->arguments ?: null,
             'only_when' => $this->onlyWhen,
+            'form' => $this->form ?: null,
+            'modal' => $this->modal ?: null,
         ], static fn ($value) => $value !== null);
     }
 }

@@ -145,8 +145,11 @@ derived state can rebuild it.
 
 ## Testing a plugin
 
-The SDK's runtime is a pure function of headers and a body, so the whole
-delivery path is testable without a panel or a web server:
+[`FakePanel`](testing.md) is the usual way: it drives the plugin through its
+real runtime and answers its calls, the panel's and anyone else's.
+
+Underneath, the SDK's runtime is a pure function of headers and a body, so
+the whole delivery path is testable without a panel or a web server:
 
 ```php
 use AdminBolt\Plugin\Testing\FakeHttpClient;

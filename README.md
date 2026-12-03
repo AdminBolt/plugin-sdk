@@ -72,8 +72,10 @@ bolt-plugin hook domain.creating --payload='{"domain":"example.test"}'
 ## Documentation
 
 - [Plugin structure](docs/plugin-structure.md) — layout, entrypoint, transports, testing
+- [Testing a plugin](docs/testing.md): `FakePanel`, a panel for a plugin's own tests
 - [Hooks](docs/hooks.md) — the catalogue, the envelope, signatures, vetoes and mutations
 - [Calling the panel API](docs/api.md) — admin and client APIs, scopes, errors, retries
+- [Jobs, events, webhooks and health](docs/runtime.md): background work, talking to other plugins, calls from outside, the card's status
 - [Plugin pages](docs/ui.md) — putting your own pages in the panel
 - [Slots](docs/slots.md) — drawing in the panel's own footer, sidebar and pages
 - [Themes](docs/themes.md) — shipping a stylesheet the panel can wear

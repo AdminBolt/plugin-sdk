@@ -44,6 +44,16 @@ Acting on another account with an admin or reseller key sends
 `X-Hosting-Account`. A reseller key may only name accounts it owns; a
 hosting-account key ignores the header entirely and always acts on itself.
 
+### Plan features
+
+Many client endpoints sit behind a feature of the customer's hosting plan:
+DNS records behind the Zone Editor, for example. A plugin's key is not held
+to those. In an account whose plan gives the plugin (its own `plugin:<id>`
+feature, and not switched off by the customer) it reaches every endpoint its
+scopes allow, so a DNS plugin works for a customer whose plan leaves the Zone
+Editor out. In an account whose plan does not give the plugin, the endpoint
+answers 403 as it would to the customer.
+
 ## Accounts nobody is looking at
 
 `clientFor()` acts on the account a page or a hook is about, and the panel's
@@ -70,6 +80,59 @@ switched the plugin off for it, and audits every grant it hands out.
 `admin:account-grants:write` is shown to the administrator as access to every
 account on the server, because that is what it is: ask for it only when the
 plugin has background work to do.
+
+## Notifications
+
+A plugin that gave up on something, or finished something somebody waits
+for, says so in the panel's bell rather than on a page of its own nobody
+opens:
+
+```json
+"api": { "scopes": ["admin:plugin-notifications:write", "client:plugin-notifications:write"] }
+```
+
+```php
+$plugin->admin()->notify('Sync failed', 'example.com was refused by the provider.', 'danger');
+$plugin->clientFor($request)->notify('Your report is ready');
+```
+
+The administrators' bell, or the bell of the account's customer. The panel
+puts the plugin's name in front of the title, shows both as plain text, and
+adds one button that opens the plugin's own page in that panel; there is no
+way to link anywhere else. Levels are `info`, `success`, `warning` and
+`danger`. Up to 30 an hour for each audience; past that the call answers 429.
+A customer's bell is refused for an account whose plan does not give the
+plugin. Both scopes are shown to the administrator as low risk.
+
+## Secrets
+
+Passwords and API tokens a plugin needs, its own or a customer's, are kept
+by the panel, encrypted with the panel's own key, so a plugin never invents
+its own encryption or keeps a key file of its own:
+
+```json
+"api": { "scopes": ["admin:plugin-secrets:write", "client:plugin-secrets:write"] }
+```
+
+```php
+$plugin->admin()->secrets()->put('provider.api_key', $key);        // the plugin's own
+$token = $plugin->clientFor($request)->secrets()->get('api_token'); // this account's, or null
+```
+
+`names()` lists a set without the values and `delete()` forgets one. A plugin
+sees only its own secrets, and an account's only through that account. They
+go with the plugin's data: when it is removed without keeping its data, or
+its kept data is deleted later, and an account's go with the account. Names
+are 1 to 64 letters, digits, dots, dashes and underscores; a value is at most
+8 KB, up to 200 in one set. A setting of type `secret` in the manifest is
+still the place for what the administrator types in.
+
+## Jobs and events
+
+Background jobs (`admin:plugin-jobs:write`, `client:plugin-jobs:write`) and
+events for other plugins (`admin:plugin-events:write`) are described in
+[jobs, events, webhooks and health](runtime.md). All three scopes are shown to
+the administrator as low risk.
 
 ## Errors
 

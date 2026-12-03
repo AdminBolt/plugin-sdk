@@ -105,6 +105,48 @@ final class AdminApi
     }
 
     /**
+     * Put a notification in every administrator's bell. The panel shows it under the
+     * plugin's name, as plain text, with one button that opens the plugin's
+     * own admin page. Scope admin:plugin-notifications:write; up to 30 an hour.
+     *
+     * @param string $level info, success, warning or danger
+     * @throws \AdminBolt\Plugin\Exception\ApiException 429 over the hourly limit
+     */
+    public function notify(string $title, ?string $body = null, string $level = 'info'): void
+    {
+        $this->client->post('plugin-notifications', array_filter([
+            'title' => $title,
+            'body' => $body,
+            'level' => $level,
+        ], static fn ($value): bool => $value !== null));
+    }
+
+    /** The plugin's own server-wide passwords and tokens (scope admin:plugin-secrets:write), kept encrypted by the panel. */
+    public function secrets(): Secrets
+    {
+        return new Secrets($this->client);
+    }
+
+    /** Work for later, server-wide (scope admin:plugin-jobs:write). See {@see Jobs}. */
+    public function jobs(): Jobs
+    {
+        return new Jobs($this->client);
+    }
+
+    /**
+     * Tell the plugins listening for it that something happened, as
+     * "<this plugin's id>:<event>" (scope admin:plugin-events:write). The
+     * event must be one the manifest declares under "events"; the panel
+     * delivers it to every active plugin that subscribed, through its queue.
+     *
+     * @param array<string, mixed> $data at most 64 KB as JSON
+     */
+    public function emit(string $event, array $data = []): void
+    {
+        $this->client->post('plugin-events', ['event' => $event, 'data' => $data === [] ? new \stdClass() : $data]);
+    }
+
+    /**
      * Anything without a typed resource yet: system updates, runtimes,
      * migrations. The client signs and retries the call the same way.
      */

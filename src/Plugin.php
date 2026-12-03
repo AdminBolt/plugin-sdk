@@ -13,7 +13,9 @@ use AdminBolt\Plugin\Hook\HookHandler;
 use AdminBolt\Plugin\Hook\HookRequest;
 use AdminBolt\Plugin\Hook\HookResponse;
 use AdminBolt\Plugin\Http\CurlHttpClient;
+use AdminBolt\Plugin\Health\Health;
 use AdminBolt\Plugin\Http\HttpClient;
+use AdminBolt\Plugin\Jobs\Job;
 use AdminBolt\Plugin\Logging\FileLogger;
 use AdminBolt\Plugin\Logging\Logger;
 use AdminBolt\Plugin\Logging\NullLogger;
@@ -25,6 +27,8 @@ use AdminBolt\Plugin\Ui\Page;
 use AdminBolt\Plugin\Ui\UiRequest;
 use AdminBolt\Plugin\Ui\UiResponse;
 use AdminBolt\Plugin\Ui\UiRouter;
+use AdminBolt\Plugin\Webhook\WebhookRequest;
+use AdminBolt\Plugin\Webhook\WebhookResponse;
 
 /**
  * A plugin.
@@ -74,6 +78,15 @@ final class Plugin
     private readonly UiRouter $ui;
 
     private ?Translator $translator = null;
+
+    /** @var array<string, callable(Job): mixed> */
+    private array $jobs = [];
+
+    /** @var array<string, \Closure(WebhookRequest): WebhookResponse> */
+    private array $webhooks = [];
+
+    /** @var (\Closure(): Health)|null */
+    private ?\Closure $health = null;
 
     public function __construct(
         private readonly Manifest $manifest,
@@ -237,6 +250,99 @@ final class Plugin
         return $this;
     }
 
+    /**
+     * Handle a background job the plugin queues for itself with
+     * jobs()->dispatch() (AB-1639). The name must be declared in the
+     * manifest under "jobs".
+     *
+     * The handler has the job timeout of the panel to finish, two minutes
+     * unless the operator changed it, rather than a hook's few seconds.
+     * Returning finishes the job; throwing or returning HookResponse::error()
+     * has the panel run it again on its backoff, up to its attempts, after
+     * which it is parked on the panel's deliveries page.
+     *
+     * @param callable(Job): mixed $handler
+     */
+    public function job(string $name, callable $handler): self
+    {
+        if ($this->jobs === []) {
+            $this->dispatcher->on(Hook::PLUGIN_JOB, function (HookRequest $request): HookResponse {
+                $job = Job::fromRequest($request);
+                $handler = $this->jobs[$job->name] ?? null;
+
+                if ($handler === null) {
+                    // Not retried into oblivion: a job nothing handles fails
+                    // once and is parked with this reason.
+                    return HookResponse::error(sprintf('This plugin has no handler for the job "%s".', $job->name));
+                }
+
+                $result = $handler($job);
+
+                return $result instanceof HookResponse ? $result : HookResponse::ok();
+            });
+        }
+
+        $this->jobs[$name] = $handler;
+
+        return $this;
+    }
+
+    /**
+     * Tell other plugins something happened (AB-1639): they receive it as
+     * the hook "<this plugin's id>:<event>" if they subscribed to it. The
+     * event must be declared in the manifest under "events". Shorthand for
+     * admin()->emit().
+     *
+     * @param array<string, mixed> $data
+     */
+    public function emit(string $event, array $data = []): void
+    {
+        $this->admin()->emit($event, $data);
+    }
+
+    /**
+     * Answer calls from outside the panel at webhookUrl($name) (AB-1639).
+     * The name must be declared in the manifest under "webhooks".
+     *
+     * The panel receives the call on its public address and hands it over,
+     * signed, so the plugin keeps listening only to the panel. Anyone can
+     * call the URL: check the caller's own signature before acting.
+     *
+     * @param callable(WebhookRequest): (WebhookResponse|null) $handler
+     */
+    public function webhook(string $name, callable $handler): self
+    {
+        $this->webhooks[$name] = static function (WebhookRequest $request) use ($handler): WebhookResponse {
+            $result = $handler($request);
+
+            return $result instanceof WebhookResponse ? $result : WebhookResponse::ok();
+        };
+
+        return $this;
+    }
+
+    /**
+     * Where the outside world calls one of this plugin's webhooks: the
+     * address to give a payment provider or a DNS host.
+     */
+    public function webhookUrl(string $name): string
+    {
+        return $this->config->panelUrl . '/plugin-webhooks/' . rawurlencode($this->manifest->id) . '/' . rawurlencode($name);
+    }
+
+    /**
+     * How the plugin is doing, for its card in the panel (AB-1639). The panel
+     * asks every few minutes; see {@see Health}.
+     *
+     * @param callable(): Health $check
+     */
+    public function health(callable $check): self
+    {
+        $this->health = \Closure::fromCallable($check);
+
+        return $this;
+    }
+
     public function ui(): UiRouter
     {
         return $this->ui;
@@ -272,7 +378,7 @@ final class Plugin
 
     public function httpRuntime(): HttpRuntime
     {
-        return new HttpRuntime($this->config, $this->manifest, $this->dispatcher, $this->logger, $this->ui);
+        return new HttpRuntime($this->config, $this->manifest, $this->dispatcher, $this->logger, $this->ui, $this->webhooks, $this->health);
     }
 
     /**
@@ -346,8 +452,12 @@ final class Plugin
      * that account and no other. This is the safe default, and the reason a
      * plugin should almost never name an account itself.
      */
-    public function clientFor(HookRequest|UiRequest $request): ClientApi
+    public function clientFor(HookRequest|UiRequest|Job $request): ClientApi
     {
+        if ($request instanceof Job) {
+            $request = $request->request;
+        }
+
         $username = $request->hostingAccountUsername();
 
         if ($username === null) {
@@ -404,8 +514,12 @@ final class Plugin
      * looking at it. Pass the request and it is scoped to that account; pass
      * nothing and it is the plugin's own.
      */
-    public function store(HookRequest|UiRequest|null $request = null): Store
+    public function store(HookRequest|UiRequest|Job|null $request = null): Store
     {
+        if ($request instanceof Job) {
+            $request = $request->request;
+        }
+
         $account = match (true) {
             $request instanceof UiRequest => $request->hostingAccountUsername(),
             $request instanceof HookRequest => $request->hostingAccountUsername(),
@@ -484,7 +598,9 @@ final class Plugin
             ]);
         }
 
-        $undeclared = array_diff($this->dispatcher->registeredHooks(), $this->manifest->hookNames());
+        // A job is delivered to the plugin that queued it, never declared
+        // under "hooks".
+        $undeclared = array_diff($this->dispatcher->registeredHooks(), $this->manifest->hookNames(), [Hook::PLUGIN_JOB]);
 
         if ($undeclared !== []) {
             // The panel only delivers what the manifest declared, so these
@@ -492,6 +608,18 @@ final class Plugin
             $this->logger->warning('Handlers registered for hooks the manifest does not declare; the panel will not deliver them', [
                 'hooks' => array_values($undeclared),
             ]);
+        }
+
+        foreach (['jobs' => [$this->manifest->jobs(), array_keys($this->jobs)], 'webhooks' => [$this->manifest->webhooks(), array_keys($this->webhooks)]] as $kind => [$declared, $handled]) {
+            if (($missing = array_diff($declared, $handled)) !== []) {
+                $this->logger->warning(sprintf('Manifest declares %s with no handler registered', $kind), [$kind => array_values($missing)]);
+            }
+
+            if (($extra = array_diff($handled, $declared)) !== []) {
+                // The panel refuses to queue or forward what the manifest
+                // does not name, so these never run.
+                $this->logger->warning(sprintf('Handlers registered for %s the manifest does not declare; the panel will not run them', $kind), [$kind => array_values($extra)]);
+            }
         }
 
         // A page in the navigation with nothing behind it is a menu entry
