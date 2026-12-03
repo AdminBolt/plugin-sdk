@@ -21,13 +21,28 @@ final class DatabaseUsers extends Resource
         return $this->basePath;
     }
 
-    /** @return array<mixed> */
-    public function assignDatabase(int|string $userId, int|string $databaseId, ?string $privileges = null): array
+    /**
+     * Grant a user a database. Without privileges the panel grants SELECT,
+     * INSERT, UPDATE and DELETE; an application that creates its own tables
+     * (WordPress does) names the rest, as the list the panel validates:
+     * ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'DROP', ...].
+     *
+     * A comma-separated string is accepted and sent as that list, for code
+     * written against the old signature, which the panel always refused.
+     *
+     * @param list<string>|string|null $privileges
+     * @return array<mixed>
+     */
+    public function assignDatabase(int|string $userId, int|string $databaseId, array|string|null $privileges = null): array
     {
         $body = ['database_id' => $databaseId];
 
+        if (is_string($privileges)) {
+            $privileges = array_values(array_filter(array_map('trim', explode(',', $privileges)), static fn (string $item): bool => $item !== ''));
+        }
+
         if ($privileges !== null) {
-            $body['privileges'] = $privileges;
+            $body['privileges'] = array_values($privileges);
         }
 
         return $this->client->post($this->path() . '/' . rawurlencode((string) $userId) . '/assign-database', $body);
