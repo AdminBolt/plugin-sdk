@@ -143,6 +143,29 @@ final class ClientApi
     }
 
     /**
+     * Put a notification in the account's customer's bell. The panel shows it under the
+     * plugin's name, as plain text, with one button that opens the plugin's
+     * own client page. Scope client:plugin-notifications:write; up to 30 an hour for each account, and refused for an account whose plan does not give the plugin.
+     *
+     * @param string $level info, success, warning or danger
+     * @throws \AdminBolt\Plugin\Exception\ApiException 429 over the hourly limit
+     */
+    public function notify(string $title, ?string $body = null, string $level = 'info'): void
+    {
+        $this->client->post('plugin-notifications', array_filter([
+            'title' => $title,
+            'body' => $body,
+            'level' => $level,
+        ], static fn ($value): bool => $value !== null));
+    }
+
+    /** The plugin's passwords and tokens for this account (scope client:plugin-secrets:write), kept encrypted by the panel. */
+    public function secrets(): Secrets
+    {
+        return new Secrets($this->client);
+    }
+
+    /**
      * Anything without a typed resource yet: applications, PostgreSQL remote
      * access, SSO token minting.
      */

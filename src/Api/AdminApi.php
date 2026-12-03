@@ -105,6 +105,29 @@ final class AdminApi
     }
 
     /**
+     * Put a notification in every administrator's bell. The panel shows it under the
+     * plugin's name, as plain text, with one button that opens the plugin's
+     * own admin page. Scope admin:plugin-notifications:write; up to 30 an hour.
+     *
+     * @param string $level info, success, warning or danger
+     * @throws \AdminBolt\Plugin\Exception\ApiException 429 over the hourly limit
+     */
+    public function notify(string $title, ?string $body = null, string $level = 'info'): void
+    {
+        $this->client->post('plugin-notifications', array_filter([
+            'title' => $title,
+            'body' => $body,
+            'level' => $level,
+        ], static fn ($value): bool => $value !== null));
+    }
+
+    /** The plugin's own server-wide passwords and tokens (scope admin:plugin-secrets:write), kept encrypted by the panel. */
+    public function secrets(): Secrets
+    {
+        return new Secrets($this->client);
+    }
+
+    /**
      * Anything without a typed resource yet: system updates, runtimes,
      * migrations. The client signs and retries the call the same way.
      */
