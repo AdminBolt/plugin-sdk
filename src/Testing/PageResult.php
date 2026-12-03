@@ -42,8 +42,9 @@ final class PageResult
     public function contains(string $text): bool
     {
         $found = false;
+        $page = $this->page;
 
-        array_walk_recursive($this->page, static function (mixed $value) use ($text, &$found): void {
+        array_walk_recursive($page, static function (mixed $value) use ($text, &$found): void {
             if (!$found && is_string($value) && str_contains($value, $text)) {
                 $found = true;
             }

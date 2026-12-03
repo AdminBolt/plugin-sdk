@@ -64,6 +64,17 @@ final class DispatcherTest extends TestCase
         self::assertSame(['php_version' => '8.3'], $response->mutations);
     }
 
+    public function test_a_returned_error_reaches_the_panel_like_a_thrown_one(): void
+    {
+        $dispatcher = new Dispatcher();
+        $dispatcher->on(Hook::DOMAIN_CREATED, fn () => HookResponse::error('Upstream is down.'));
+
+        $response = $dispatcher->dispatch($this->request(Hook::DOMAIN_CREATED));
+
+        self::assertSame(HookResponse::STATUS_ERROR, $response->status);
+        self::assertSame('Upstream is down.', $response->message);
+    }
+
     public function test_subscribing_to_an_unknown_hook_fails_loudly(): void
     {
         $this->expectException(PluginException::class);
