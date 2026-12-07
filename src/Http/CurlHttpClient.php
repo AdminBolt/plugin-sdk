@@ -27,8 +27,20 @@ final class CurlHttpClient implements HttpClient
     ) {
     }
 
+    /** The only schemes a request may use. */
+    public const SCHEMES = ['http', 'https'];
+
     public function send(string $method, string $url, array $headers = [], ?string $body = null): HttpResponse
     {
+        // curl speaks file://, gopher://, dict:// and more. A plugin that
+        // fetches a URL a customer typed would otherwise read local files
+        // or talk raw TCP to services on the server.
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+
+        if (!in_array($scheme, self::SCHEMES, true)) {
+            throw new TransportException(sprintf('Only http and https URLs can be fetched, not "%s".', $scheme === '' ? $url : $scheme . '://'));
+        }
+
         $handle = curl_init();
 
         if ($handle === false) {
@@ -58,6 +70,15 @@ final class CurlHttpClient implements HttpClient
                 return $length;
             },
         ];
+
+        // The same rule inside curl, which parses URLs its own way.
+        if (defined('CURLOPT_PROTOCOLS_STR')) {
+            $options[CURLOPT_PROTOCOLS_STR] = 'http,https';
+            $options[CURLOPT_REDIR_PROTOCOLS_STR] = 'http,https';
+        } else {
+            $options[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+            $options[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+        }
 
         if ($this->caBundle !== null) {
             $options[CURLOPT_CAINFO] = $this->caBundle;

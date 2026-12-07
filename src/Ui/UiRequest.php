@@ -62,11 +62,19 @@ final class UiRequest
             throw new PluginException('UI request envelope has no "slug".');
         }
 
-        $panel = $envelope['panel'] ?? self::PANEL_ADMIN;
+        // No default, and above all not admin: isAdmin() is what a plugin
+        // checks before an admin-only action, and an envelope that does not
+        // say which panel it came from must not pass it. The panel names one
+        // on every request it signs.
+        $panel = $envelope['panel'] ?? null;
+
+        if (!in_array($panel, [self::PANEL_ADMIN, self::PANEL_CLIENT, self::PANEL_RESELLER], true)) {
+            throw new PluginException('UI request envelope has no known "panel".');
+        }
 
         return new self(
             slug: $slug,
-            panel: is_string($panel) ? $panel : self::PANEL_ADMIN,
+            panel: $panel,
             viewer: self::arrayValue($envelope, 'viewer'),
             hostingAccount: self::arrayValue($envelope, 'hosting_account'),
             params: self::arrayValue($envelope, 'params'),

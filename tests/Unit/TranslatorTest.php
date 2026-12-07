@@ -80,7 +80,7 @@ final class TranslatorTest extends TestCase
 
     public function test_a_request_translates_in_the_viewers_language(): void
     {
-        $request = UiRequest::fromArray(['slug' => 'report', 'locale' => 'bg']);
+        $request = UiRequest::fromArray(['slug' => 'report', 'panel' => 'client', 'locale' => 'bg']);
 
         // Without the plugin's files, English with the placeholders filled.
         self::assertSame('Analytics is on for x.test.', $request->t('Analytics is on for :domain.', ['domain' => 'x.test']));

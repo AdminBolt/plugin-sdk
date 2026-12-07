@@ -116,6 +116,28 @@ final class UiTest extends TestCase
         self::assertSame('acme', $result->json()['page']['heading']);
     }
 
+    public function test_a_request_that_does_not_name_a_known_panel_is_not_taken_for_admin(): void
+    {
+        // isAdmin() used to be the default, so a check before an admin-only
+        // action passed for an envelope that named no panel at all.
+        $plugin = Plugin::create($this->manifestWithUi(), $this->config());
+        $plugin->page('zones', fn () => Page::make('Zones'));
+        $ran = [];
+        $plugin->action('purge', function (UiRequest $r) use (&$ran) {
+            $ran[] = $r->panel;
+
+            return UiResponse::notify($r->isAdmin() ? 'Purged.' : 'Admins only.');
+        });
+
+        foreach ([null, 7, 'superadmin'] as $panel) {
+            [$headers, $body] = $this->uiRequest('zones', 'purge', ['panel' => $panel]);
+
+            self::assertSame(400, $plugin->httpRuntime()->handle('POST', '/ui/zones/purge', $headers, $body)->status);
+        }
+
+        self::assertSame([], $ran);
+    }
+
     public function test_an_unregistered_page_is_refused(): void
     {
         $plugin = Plugin::create($this->manifestWithUi(), $this->config());
