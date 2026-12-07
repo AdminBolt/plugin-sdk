@@ -196,4 +196,20 @@ final class ApiClientTest extends TestCase
         self::assertSame('https://panel.test:2087/api/hosting-accounts', $http->lastRequest()['url']);
         self::assertArrayNotHasKey('X-Hosting-Account', $http->lastRequest()['headers']);
     }
+
+    public function test_database_privileges_are_sent_as_the_list_the_panel_validates(): void
+    {
+        $http = (new FakeHttpClient())->queueJson(200, [])->queueJson(200, [])->queueJson(200, []);
+        $users = new \AdminBolt\Plugin\Api\Resource\DatabaseUsers($this->client($http));
+
+        $users->assignDatabase(12, 11, ['SELECT', 'CREATE', 'ALTER']);
+        self::assertSame(['database_id' => 11, 'privileges' => ['SELECT', 'CREATE', 'ALTER']], json_decode((string) $http->lastRequest()['body'], true));
+
+        $users->assignDatabase(12, 11, 'SELECT, INSERT');
+        self::assertSame(['database_id' => 11, 'privileges' => ['SELECT', 'INSERT']], json_decode((string) $http->lastRequest()['body'], true));
+
+        $users->assignDatabase(12, 11);
+        self::assertSame(['database_id' => 11], json_decode((string) $http->lastRequest()['body'], true));
+        self::assertStringEndsWith('/database-users/12/assign-database', $http->lastRequest()['url']);
+    }
 }
