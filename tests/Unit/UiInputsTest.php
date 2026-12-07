@@ -138,6 +138,7 @@ final class UiInputsTest extends TestCase
     {
         $request = UiRequest::fromArray([
             'slug' => 'import',
+            'panel' => 'client',
             'action' => 'save',
             'input' => ['import' => ['name' => '../../etc/hosts.csv', 'type' => 'text/csv', 'size' => 4, 'content' => base64_encode('a,b'."\n")]],
         ]);
