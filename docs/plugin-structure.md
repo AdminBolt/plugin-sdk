@@ -223,7 +223,10 @@ working CI setup to copy.
 or `.tar.gz` the marketplace serves, checks it the same way (less the
 marketplace's signature) and puts it in place. This is how a private plugin is
 installed, and how any plugin gets onto a server that cannot reach the
-marketplace. An archive for an id that is already installed is an update. A
+marketplace. An archive for an id that is already installed is an update. If
+the copy it replaces came from the marketplace, the plugin waits for approval
+again even when it asks for nothing new, because nothing signed the upload.
+The Plugins page marks an uploaded plugin *Uploaded*. A
 server builder can turn uploads off with `BOLT_PLUGINS_UPLOADS = false` in
 `bolt-config.ini`.
 

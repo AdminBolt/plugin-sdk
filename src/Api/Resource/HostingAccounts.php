@@ -72,6 +72,10 @@ final class HostingAccounts extends Resource
      * A single-use SSO URL for this account's client area. Hand it straight
      * to a browser; it expires quickly and cannot be reused.
      *
+     * Needs the "admin:account-sso:write" scope. "admin:hosting-accounts:write"
+     * and "admin:*:write" do not reach it: signing in as any customer is a
+     * permission of its own on the approval screen.
+     *
      * @return array<mixed>
      */
     public function generateSsoToken(int|string $id): array
