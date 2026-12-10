@@ -7,6 +7,7 @@ namespace AdminBolt\Plugin\Tests\Unit;
 use AdminBolt\Plugin\Exception\PluginException;
 use AdminBolt\Plugin\Hook\Dispatcher;
 use AdminBolt\Plugin\Hook\Hook;
+use AdminBolt\Plugin\Hook\HookDepth;
 use AdminBolt\Plugin\Hook\HookHandler;
 use AdminBolt\Plugin\Hook\HookRequest;
 use AdminBolt\Plugin\Hook\HookResponse;
@@ -129,5 +130,39 @@ final class DispatcherTest extends TestCase
         $dispatcher->observe(fn () => throw new \RuntimeException('metrics backend down'));
 
         self::assertSame('ok', $dispatcher->dispatch($this->request(Hook::DOMAIN_CREATED))->status);
+    }
+
+    public function test_the_deliverys_depth_is_in_force_while_the_handlers_run_and_only_then(): void
+    {
+        $seen = null;
+        $dispatcher = new Dispatcher();
+        $dispatcher->on(Hook::DOMAIN_CREATED, function () use (&$seen) {
+            $seen = HookDepth::current();
+
+            return HookResponse::ok();
+        });
+
+        $dispatcher->dispatch(HookRequest::fromArray(['hook' => Hook::DOMAIN_CREATED, 'depth' => 2]));
+
+        self::assertSame(2, $seen);
+        self::assertNull(HookDepth::current());
+    }
+
+    public function test_a_delivery_without_a_depth_counts_as_the_first_level(): void
+    {
+        $request = HookRequest::fromArray(['hook' => Hook::DOMAIN_CREATED]);
+
+        self::assertSame(1, $request->depth);
+        self::assertSame(1, $request->toArray()['depth']);
+    }
+
+    public function test_the_depth_is_put_back_when_a_handler_throws(): void
+    {
+        $dispatcher = new Dispatcher();
+        $dispatcher->on(Hook::DOMAIN_CREATED, fn () => throw new \RuntimeException('boom'));
+
+        $dispatcher->dispatch(HookRequest::fromArray(['hook' => Hook::DOMAIN_CREATED, 'depth' => 3]));
+
+        self::assertNull(HookDepth::current());
     }
 }

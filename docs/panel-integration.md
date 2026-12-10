@@ -96,11 +96,12 @@ They are asked from:
 
 | Hook | Service |
 | --- | --- |
-| `domain.creating` | `DomainCreationService`, per domain type, after the panel's own checks and before the row exists |
+| `domain.creating` | `DomainCreationService`, per domain type, after the panel's own checks and before the row exists; for a new account's main domain, `HostingAccountCreationService` before the account exists; for a rename, `DomainUpdateService::edit()` |
 | `domain.deleting` | `DomainDeletionService::delete()`, before any teardown, and not when the whole account is going |
 | `account.creating` | `HostingAccountCreationService::create()`, before the reseller limits, so a plan a plugin chose is held to them |
 | `account.deleting` | `HostingAccountDeletionService::delete()`, before `HostingAccountDeletionStarted` |
 | `dns_record.creating` | `DNSRecordService::create()` with `askPlugins: true`, which only the person-facing callers pass |
+| `dns_record.updating` | `DNSRecordService::update()` with `askPlugins: true`, which only the person-facing callers pass |
 | `email_account.creating` | `EmailAccountService::create()`, before the plan's quota cap is checked |
 | `database.creating` | `DatabaseService::create()`, once the name is final |
 

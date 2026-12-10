@@ -87,7 +87,16 @@ final class Dispatcher
         return array_keys(array_filter($this->handlers, static fn (array $h): bool => $h !== []));
     }
 
+    /**
+     * The handlers run with the delivery's depth in force (HookDepth), so
+     * every panel API call they make carries it back.
+     */
     public function dispatch(HookRequest $request): HookResponse
+    {
+        return HookDepth::during($request->depth, fn (): HookResponse => $this->dispatchNow($request));
+    }
+
+    private function dispatchNow(HookRequest $request): HookResponse
     {
         $handlers = $this->handlers[$request->hook] ?? [];
 

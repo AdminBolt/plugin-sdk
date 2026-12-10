@@ -354,7 +354,7 @@ When they run:
 
 - **install** once an administrator installs the plugin, and again when they press *Run setup again* on its card.
 - **update** after an update to a new version, and after an administrator rolls the plugin back to the version it had before. Write it so it also works going back: it runs the older version's script, against data the newer one may already have changed.
-- **uninstall** before the panel deletes the plugin's files. The uninstall goes ahead whatever it returns. When the administrator keeps the plugin's data, **backup** runs first, so uninstall may drop what backup saved.
+- **uninstall** before the panel deletes the plugin's files. The uninstall goes ahead whatever it returns. When the administrator keeps the plugin's data, **backup** runs first, so uninstall may drop what backup saved. The script gets `BOLT_KEEP_DATA` in its environment: `1` when the administrator chose to keep the plugin's data, `0` when everything is to go. With `1`, leave alone what outlives the plugin, such as its database. No other step gets the variable.
 - **backup** before every scheduled server backup. See [Backup and restore](#backup-and-restore).
 - **restore** after a server restore, right after **install**, and after the install of a plugin whose data was kept when it was removed. See [Backup and restore](#backup-and-restore).
 - **any other key** is an action: a button under *Server setup* that an

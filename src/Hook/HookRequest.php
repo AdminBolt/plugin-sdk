@@ -34,6 +34,7 @@ final class HookRequest
         public readonly string $occurredAt,
         public readonly string $rawBody,
         public readonly int $attempt = 1,
+        public readonly int $depth = 1,
     ) {
     }
 
@@ -59,6 +60,7 @@ final class HookRequest
             occurredAt: (string) ($envelope['occurred_at'] ?? ''),
             rawBody: $rawBody,
             attempt: (int) ($envelope['attempt'] ?? 1),
+            depth: max(1, (int) ($envelope['depth'] ?? 1)),
         );
     }
 
@@ -166,6 +168,7 @@ final class HookRequest
             'blocking' => $this->blocking,
             'occurred_at' => $this->occurredAt,
             'attempt' => $this->attempt,
+            'depth' => $this->depth,
             'actor' => $this->actor,
             'panel' => $this->panel,
             'context' => $this->context,
