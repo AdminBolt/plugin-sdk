@@ -322,6 +322,7 @@
                             "account.transferred",
                             "dns_record.creating",
                             "dns_record.created",
+                            "dns_record.updating",
                             "dns_record.updated",
                             "dns_record.deleted",
                             "email_account.creating",
@@ -371,6 +372,7 @@
                                             "account.transferred",
                                             "dns_record.creating",
                                             "dns_record.created",
+                                            "dns_record.updating",
                                             "dns_record.updated",
                                             "dns_record.deleted",
                                             "email_account.creating",
@@ -397,7 +399,7 @@
                             "blocking": {
                                 "type": "boolean",
                                 "default": false,
-                                "description": "Only these hooks run inside the operation and may block: domain.creating, domain.deleting, account.creating, account.deleting, dns_record.creating, email_account.creating, database.creating. The panel waits for the answer and honours a rejection."
+                                "description": "Only these hooks run inside the operation and may block: domain.creating, domain.deleting, account.creating, account.deleting, dns_record.creating, dns_record.updating, email_account.creating, database.creating. The panel waits for the answer and honours a rejection."
                             },
                             "timeout": {
                                 "type": "integer",

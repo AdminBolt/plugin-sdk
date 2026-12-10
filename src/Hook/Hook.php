@@ -50,6 +50,7 @@ final class Hook
     // DNS
     public const DNS_RECORD_CREATING = 'dns_record.creating';
     public const DNS_RECORD_CREATED = 'dns_record.created';
+    public const DNS_RECORD_UPDATING = 'dns_record.updating';
     public const DNS_RECORD_UPDATED = 'dns_record.updated';
     public const DNS_RECORD_DELETED = 'dns_record.deleted';
 
@@ -101,6 +102,7 @@ final class Hook
         self::ACCOUNT_CREATING,
         self::ACCOUNT_DELETING,
         self::DNS_RECORD_CREATING,
+        self::DNS_RECORD_UPDATING,
         self::EMAIL_ACCOUNT_CREATING,
         self::DATABASE_CREATING,
     ];
@@ -136,6 +138,7 @@ final class Hook
         self::ACCOUNT_CREATED => self::ACCOUNT_CREATING,
         self::ACCOUNT_DELETED => self::ACCOUNT_DELETING,
         self::DNS_RECORD_CREATED => self::DNS_RECORD_CREATING,
+        self::DNS_RECORD_UPDATED => self::DNS_RECORD_UPDATING,
         self::EMAIL_ACCOUNT_CREATED => self::EMAIL_ACCOUNT_CREATING,
         self::DATABASE_CREATED => self::DATABASE_CREATING,
     ];

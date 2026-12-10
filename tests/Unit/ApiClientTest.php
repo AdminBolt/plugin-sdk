@@ -7,6 +7,7 @@ namespace AdminBolt\Plugin\Tests\Unit;
 use AdminBolt\Plugin\Api\ApiClient;
 use AdminBolt\Plugin\Exception\ApiException;
 use AdminBolt\Plugin\Exception\TransportException;
+use AdminBolt\Plugin\Hook\HookDepth;
 use AdminBolt\Plugin\Http\HttpResponse;
 use AdminBolt\Plugin\Plugin;
 use AdminBolt\Plugin\Ui\UiRequest;
@@ -211,5 +212,16 @@ final class ApiClientTest extends TestCase
         $users->assignDatabase(12, 11);
         self::assertSame(['database_id' => 11], json_decode((string) $http->lastRequest()['body'], true));
         self::assertStringEndsWith('/database-users/12/assign-database', $http->lastRequest()['url']);
+    }
+
+    public function test_a_call_made_while_handling_a_hook_sends_its_depth_back(): void
+    {
+        $http = (new FakeHttpClient())->queueJson(200, [])->queueJson(200, []);
+
+        HookDepth::during(2, fn () => $this->client($http)->get('client/domains'));
+        self::assertSame('2', $http->lastRequest()['headers'][HookDepth::HEADER]);
+
+        $this->client($http)->get('client/domains');
+        self::assertArrayNotHasKey(HookDepth::HEADER, $http->lastRequest()['headers']);
     }
 }

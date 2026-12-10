@@ -7,6 +7,7 @@ namespace AdminBolt\Plugin\Api;
 use AdminBolt\Plugin\Config;
 use AdminBolt\Plugin\Exception\ApiException;
 use AdminBolt\Plugin\Exception\TransportException;
+use AdminBolt\Plugin\Hook\HookDepth;
 use AdminBolt\Plugin\Http\CurlHttpClient;
 use AdminBolt\Plugin\Http\HttpClient;
 use AdminBolt\Plugin\Http\HttpResponse;
@@ -151,6 +152,7 @@ class ApiClient
             'X-API-Secret' => $this->apiSecret,
             'Accept' => 'application/json',
             'User-Agent' => 'adminbolt-plugin-sdk/1.0 (+https://github.com/AdminBolt/plugin-sdk)',
+            ...HookDepth::headers(),
             ...$this->defaultHeaders,
         ];
 
@@ -188,6 +190,7 @@ class ApiClient
             'X-API-Secret' => $this->apiSecret,
             'Accept' => '*/*',
             'User-Agent' => 'adminbolt-plugin-sdk/1.0 (+https://github.com/AdminBolt/plugin-sdk)',
+            ...HookDepth::headers(),
             ...$this->defaultHeaders,
         ];
 

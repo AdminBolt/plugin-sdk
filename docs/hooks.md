@@ -71,8 +71,24 @@ X-Bolt-Contract: 1
 }
 ```
 
-`actor.type` is `admin`, `client`, `reseller` or `system`. A hook fired by a
-scheduled task or by another plugin's API call has actor type `system`.
+`actor.type` is `admin`, `client`, `reseller`, `plugin` or `system`. A hook
+fired by another plugin's API call has `{"type": "plugin", "id": "<plugin id>",
+"username": null}`. A hook fired by a scheduled task has actor type `system`.
+
+### Depth
+
+Every envelope carries `"depth"`, also sent as the `X-Bolt-Hook-Depth`
+header. A hook started by a person, a schedule or a queued job is at depth 1.
+When a plugin calls the panel API while handling a delivery and sends the
+depth back in `X-Bolt-Hook-Depth`, every hook that call fires is one level
+deeper. Past depth 3 the panel neither asks blocking hooks nor queues
+notifications, and logs it, so two plugins reacting to each other's writes
+stop after three rounds.
+
+The SDK's API client sends the header for you while a handler runs
+(`HookDepth`). A plugin that calls the panel with its own HTTP client while
+handling a hook should send it too. A call without it starts again at depth 1.
+This is a guard against accidents, not a security boundary.
 
 ## The signature
 
@@ -199,6 +215,27 @@ Hooks marked blockable can be declared `"blocking": true` and can veto.
 | `domain.deleted` | no | `id`, `domain` |
 | `domain.renamed` | no | `id`, `from`, `to` |
 
+`domain.creating` and `account.creating` carry a `source` in the payload:
+`create`, `restore`, `import`, `conversion` or `rename`. Only `create` and
+`rename` are asked. For a restored, imported or converted account or domain
+the hook is delivered as a notification (`"blocking": false`): the object
+already exists elsewhere, so a rejection or a mutation is not honoured and the
+plugin can only record it. `domain.created` and `account.created` carry the
+same `source`.
+
+A rename is asked as `domain.creating` with `"source": "rename"` and the new
+name in `domain`, plus `previous_domain`. Only a rejection counts;
+`php_version` and `document_root` changes are ignored for a rename.
+
+`domain.creating` for a new account's main domain is asked before the
+account, its system user and its home exist, so the delivery's
+`hosting_account` context is empty. With deferred provisioning (onboarding)
+it is asked again when the domain is provisioned.
+
+`domain.created` also fires when a domain whose provisioning failed is
+repaired later, once, and for the domains of an imported or converted
+account.
+
 `domain_type` is `domain`, `subdomain` or `parked`. `document_root` is relative
 to the account's home directory. `domain.creating` fires for all three types;
 a parked domain is served from the domain it is parked on, so for one of those
@@ -228,6 +265,7 @@ the panel records one.
 | --- | --- | --- |
 | `dns_record.creating` | yes | `domain_id`, `type`, `name`, `content`, `ttl` |
 | `dns_record.created` | no | `id`, `domain_id`, `type`, `name`, `content`, `ttl`, `priority` |
+| `dns_record.updating` | yes | `id`, `domain_id`, `type`, `name`, `content`, `ttl`, `priority` as they will be after the edit, and `previous` |
 | `dns_record.updated` | no | the record, with `previous` holding the fields that changed |
 | `dns_record.deleted` | no | the removed record |
 
@@ -238,6 +276,10 @@ editor, the admin DNS page or either REST API. Records the panel writes itself
 (a new domain's zone from its template, mail records, upgrade backfills) are
 not put to plugins, because a veto there would leave a domain half
 provisioned. They still fire `dns_record.created`.
+
+`dns_record.updating` is asked the same way, about an edit a person or an API
+client makes, before it is saved. It takes no mutations. Edits the panel
+makes itself are not asked and still fire `dns_record.updated`.
 
 ### Email, databases, TLS, server
 

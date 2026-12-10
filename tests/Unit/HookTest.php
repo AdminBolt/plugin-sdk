@@ -37,6 +37,7 @@ final class HookTest extends TestCase
         // dns_record.updated is a past participle and not blockable, and
         // account.transferred proves the rule is not "ends in -ing".
         self::assertFalse(Hook::isBlockable(Hook::DNS_RECORD_UPDATED));
+        self::assertTrue(Hook::isBlockable(Hook::DNS_RECORD_UPDATING));
         self::assertFalse(Hook::isBlockable(Hook::ACCOUNT_TRANSFERRED));
     }
 
@@ -96,6 +97,7 @@ final class HookTest extends TestCase
     {
         self::assertSame(Hook::DOMAIN_CREATING, Hook::blockableTwin(Hook::DOMAIN_CREATED));
         self::assertSame(Hook::DATABASE_CREATING, Hook::blockableTwin(Hook::DATABASE_CREATED));
+        self::assertSame(Hook::DNS_RECORD_UPDATING, Hook::blockableTwin(Hook::DNS_RECORD_UPDATED));
 
         // Nothing blocks a rename, so there is no twin to suggest.
         self::assertNull(Hook::blockableTwin(Hook::DOMAIN_RENAMED));
