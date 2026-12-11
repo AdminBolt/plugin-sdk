@@ -154,6 +154,11 @@ re-validated with the same rules that apply to operator input, so a plugin
 cannot use one to reach a state the panel would not have accepted from a
 person.
 
+When more than one plugin decides the same hook, each is sent the input as the
+plugins before it changed it, and a later plugin's change to a key replaces an
+earlier plugin's change to that key. Plugins are asked in id order, so the one
+whose id sorts last has the final word on a key.
+
 ## When a plugin fails
 
 For a notification hook the panel retries with backoff and gives up after the
@@ -177,7 +182,9 @@ policy decides.
 
 A blockable hook declared without `"blocking": true` is not asked at all. The
 plugin is told the operation is under way, through the queue like any
-notification, and nothing it answers changes anything.
+notification, and nothing it answers changes anything. It is told only after
+every deciding plugin has agreed, with the input as they changed it, so it never
+hears of an operation another plugin refused.
 
 ## Approval
 
